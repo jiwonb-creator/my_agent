@@ -1877,6 +1877,135 @@
     .group-toggle {
       border-radius: 6px;
     }
+
+    /* v5 — 소비기한 사진 인식 */
+    .photo-field {
+      margin-bottom: 12px;
+    }
+
+    .photo-label {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .photo-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .photo-row .secondary {
+      min-height: 48px;
+    }
+
+    .photo-status {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .photo-status.is-busy {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .photo-status.is-error {
+      color: var(--red);
+    }
+
+    .ocr-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(20, 24, 21, 0.55);
+    }
+
+    .ocr-card {
+      width: min(520px, 100%);
+      max-height: calc(100vh - 36px);
+      overflow: auto;
+      padding: 20px;
+      border: 2px solid var(--line);
+      border-radius: 18px;
+      background: #ffffff;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+    }
+
+    .ocr-card h2 {
+      margin: 0 0 6px;
+      font-size: 20px;
+    }
+
+    .ocr-card > p {
+      margin: 0 0 12px;
+      font-size: 14px;
+    }
+
+    .ocr-date {
+      margin: 0 0 14px;
+      padding: 14px;
+      border: 1.5px solid var(--green);
+      border-radius: 12px;
+      background: var(--green-soft);
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .ocr-candidates {
+      display: grid;
+      gap: 8px;
+      margin: 0 0 14px;
+    }
+
+    .ocr-candidate {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1.5px solid #b9cfc4;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #141414;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .ocr-candidate[aria-pressed="true"] {
+      border-color: var(--green);
+      background: var(--green-soft);
+      font-weight: 700;
+    }
+
+    .ocr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .ocr-actions button {
+      flex: 1 1 120px;
+    }
+
+    .ocr-actions .primary {
+      flex: 1 1 100%;
+    }
+
+    @media (max-width: 380px) {
+      .photo-row {
+        grid-template-columns: 1fr;
+      }
+
+      .ocr-actions button {
+        flex: 1 1 100%;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1982,6 +2111,17 @@
               <label for="expiry">소비기한</label>
               <input id="expiry" name="expiry" type="date" required aria-describedby="form-hint">
             </div>
+
+            <div class="field photo-field">
+              <span class="photo-label" id="photo-label">소비기한 사진</span>
+              <div class="photo-row">
+                <button class="secondary" id="photo-button" type="button" aria-describedby="photo-hint">사진으로 인식</button>
+                <input id="photo-input" type="file" accept="image/*" hidden>
+              </div>
+              <p class="hint" id="photo-hint">소비기한의 사진을 인식시켜주세요.</p>
+              <p class="photo-status" id="photo-status" role="status" aria-live="polite" hidden></p>
+            </div>
+
             <div class="field">
               <label for="storage">보관 상태</label>
               <select id="storage" name="storage">
@@ -2102,6 +2242,22 @@
     </footer>
   </div>
 
+  <div class="ocr-modal" id="ocr-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ocr-title">
+    <div class="ocr-card">
+      <h2 id="ocr-title">날짜를 확인해요</h2>
+      <p id="ocr-message">이 날짜가 맞습니까?</p>
+      <div class="ocr-candidates" id="ocr-candidates" hidden></div>
+      <p class="ocr-date" id="ocr-date" hidden></p>
+      <div class="ocr-actions">
+        <button class="secondary" id="ocr-rescan" type="button">다시 찍기</button>
+        <button class="secondary" id="ocr-edit" type="button">직접 수정</button>
+        <button class="primary" id="ocr-confirm" type="button">맞아요</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="ocr/tesseract.min.js"></script>
+  <script src="ocr.js"></script>
   <script>
     (() => {
       'use strict';
@@ -2440,6 +2596,17 @@
       const unitInput = document.getElementById('unit');
       const expiryInput = document.getElementById('expiry');
       const storageInput = document.getElementById('storage');
+      const photoButton = document.getElementById('photo-button');
+      const photoInput = document.getElementById('photo-input');
+      const photoStatus = document.getElementById('photo-status');
+      const ocrModal = document.getElementById('ocr-modal');
+      const ocrTitle = document.getElementById('ocr-title');
+      const ocrMessage = document.getElementById('ocr-message');
+      const ocrCandidateList = document.getElementById('ocr-candidates');
+      const ocrDate = document.getElementById('ocr-date');
+      const ocrRescan = document.getElementById('ocr-rescan');
+      const ocrEdit = document.getElementById('ocr-edit');
+      const ocrConfirm = document.getElementById('ocr-confirm');
       const formHint = document.getElementById('form-hint');
       const summaryEl = document.getElementById('summary');
       const eatList = document.getElementById('eat-list');
@@ -2476,6 +2643,10 @@
       let recipePage = 0;
       let lastRecipeCount = -1;
       let selectedRecipeId = null;
+      let ocrOpen = false;
+      let ocrBusy = false;
+      let ocrCandidates = [];
+      let ocrSelected = 0;
 
       function pad2(value) {
         return String(value).padStart(2, '0');
@@ -3466,8 +3637,125 @@
         field.focus();
       }
 
+      function setPhotoStatus(message, state) {
+        if (!message) {
+          photoStatus.hidden = true;
+          photoStatus.textContent = '';
+          photoStatus.className = 'photo-status';
+          return;
+        }
+        photoStatus.hidden = false;
+        photoStatus.textContent = message;
+        photoStatus.className = 'photo-status ' + (state || '');
+      }
+
+      function setFormLocked(locked) {
+        const submitButton = form.querySelector('button[type="submit"]');
+        [nameInput, amountInput, unitInput, expiryInput, storageInput, photoButton, submitButton]
+          .forEach((element) => {
+            element.disabled = locked;
+          });
+      }
+
+      function renderOcrCandidates() {
+        ocrCandidateList.replaceChildren();
+
+        if (ocrCandidates.length <= 1) {
+          ocrCandidateList.hidden = true;
+          return;
+        }
+
+        ocrCandidateList.hidden = false;
+        ocrCandidates.forEach((date, index) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'ocr-candidate';
+          button.setAttribute('aria-pressed', String(index === ocrSelected));
+          button.textContent = formatDate(date.value) + ' (' + date.value + ')' + (date.ambiguous ? ' · 형식 확인' : '');
+          button.addEventListener('click', () => {
+            ocrSelected = index;
+            renderOcrCandidates();
+            ocrDate.textContent = formatDate(date.value) + ' (' + date.value + ')';
+          });
+          ocrCandidateList.append(button);
+        });
+      }
+
+      function openOcrModal(failure) {
+        ocrOpen = true;
+        ocrTitle.textContent = failure ? '날짜를 인식하지 못했어요' : '날짜를 확인해요';
+        ocrMessage.textContent = failure
+          ? '날짜를 인식할 수 없습니다. 다시 찍어주세요.'
+          : (ocrCandidates.some((date) => date.ambiguous)
+            ? '형식이 확실하지 않을 수 있어요. 이 날짜가 맞습니까?'
+            : '이 날짜가 맞습니까?');
+        ocrDate.hidden = ocrCandidates.length === 0;
+        ocrDate.textContent = ocrCandidates.length
+          ? formatDate(ocrCandidates[ocrSelected].value) + ' (' + ocrCandidates[ocrSelected].value + ')'
+          : '';
+        renderOcrCandidates();
+        ocrConfirm.hidden = failure;
+        ocrModal.hidden = false;
+        setFormLocked(true);
+        (failure ? ocrEdit : ocrConfirm).focus();
+      }
+
+      function closeOcrModal() {
+        ocrOpen = false;
+        ocrModal.hidden = true;
+        ocrCandidateList.replaceChildren();
+        setFormLocked(false);
+      }
+
+      function commitOcrDate() {
+        const selected = ocrCandidates[ocrSelected];
+        if (!selected) return;
+        expiryInput.value = selected.value;
+        closeOcrModal();
+        setHint('소비기한을 ' + selected.value + '로 채웠어요. 확인 후 "품목 추가"를 눌러 주세요.', 'success', true);
+        expiryInput.focus();
+      }
+
+      function editOcrDate() {
+        const selected = ocrCandidates[ocrSelected];
+        if (selected) expiryInput.value = selected.value;
+        closeOcrModal();
+        setHint('소비기한을 직접 수정해 주세요.', 'hint', false);
+        expiryInput.focus();
+      }
+
+      async function handlePhotoFile(file) {
+        if (ocrBusy) return;
+        ocrBusy = true;
+        photoButton.disabled = true;
+        setPhotoStatus('날짜를 읽고 있어요...', 'busy');
+
+        try {
+          const result = await window.FridgeOcr.recognize(file);
+          if (result.ok) {
+            ocrCandidates = result.dates;
+            ocrSelected = ocrCandidates.length - 1;
+          } else {
+            ocrCandidates = [];
+            ocrSelected = 0;
+          }
+          openOcrModal(!result.ok);
+        } catch (error) {
+          ocrCandidates = [];
+          ocrSelected = 0;
+          openOcrModal(true);
+        } finally {
+          ocrBusy = false;
+          photoButton.disabled = false;
+          setPhotoStatus('', null);
+        }
+      }
+
       form.addEventListener('submit', (event) => {
         event.preventDefault();
+
+        if (ocrOpen) return;
+
         clearFormFeedback();
 
         const name = nameInput.value.trim();
@@ -3540,6 +3828,16 @@
         field.addEventListener('input', clearFormFeedback);
         field.addEventListener('change', clearFormFeedback);
       });
+
+      photoButton.addEventListener('click', () => photoInput.click());
+      photoInput.addEventListener('change', () => {
+        const file = photoInput.files && photoInput.files[0];
+        photoInput.value = '';
+        if (file) handlePhotoFile(file);
+      });
+      ocrRescan.addEventListener('click', () => photoInput.click());
+      ocrEdit.addEventListener('click', editOcrDate);
+      ocrConfirm.addEventListener('click', commitOcrDate);
 
       document.addEventListener('click', (event) => {
         const button = event.target.closest('button[data-action]');

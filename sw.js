@@ -1,9 +1,17 @@
-const CACHE = 'fridge-app-v16';
+const CACHE = 'fridge-app-v19';
 const ASSETS = [
   './app.html',
   './manifest.webmanifest',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './ocr.js',
+  './ocr/tesseract.min.js',
+  './ocr/worker.min.js',
+  './ocr/tesseract-core-simd-lstm.wasm.js',
+  './ocr/tesseract-core-simd-lstm.wasm',
+  './ocr/tesseract-core-lstm.wasm.js',
+  './ocr/tesseract-core-lstm.wasm',
+  './ocr/lang/eng.traineddata'
 ];
 
 self.addEventListener('install', (event) => {
