@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="solar-report">
+<title>카드 짝 맞추기 게임 제작 과정</title>
+<style>
+:root { --ink: #1f2937; --muted: #667085; --line: #e4e7ec; --soft: #f6f7f9; --accent: #2f5fd0; --accent-soft: #eef3fd; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--soft); color: var(--ink); font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Noto Sans KR", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+.page { max-width: 860px; margin: 28px auto; padding: 48px 56px 56px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.report-head { padding-bottom: 18px; margin-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.report-head p { margin: 8px 0 0; color: #344054; }
+h1 { margin: 0 0 6px; font-size: 30px; line-height: 1.3; letter-spacing: -0.01em; }
+h2 { margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 21px; line-height: 1.4; }
+h3 { margin: 26px 0 8px; font-size: 17px; line-height: 1.45; }
+h4, h5, h6 { margin: 20px 0 6px; font-size: 15.5px; color: #344054; }
+p { margin: 10px 0; }
+ul, ol { margin: 10px 0; padding-left: 1.4em; }
+li { margin: 4px 0; }
+li > ul, li > ol { margin: 4px 0; }
+a { color: var(--accent); }
+strong { font-weight: 700; }
+code { padding: 1px 5px; border-radius: 4px; background: var(--soft); font: 0.9em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+pre { margin: 14px 0; padding: 14px 16px; border-radius: 8px; background: #111827; color: #f3f4f6; overflow-x: auto; }
+pre code { padding: 0; background: none; color: inherit; font-size: 13.5px; white-space: pre; overflow-wrap: normal; word-break: normal; }
+img { max-width: 100%; height: auto; }
+.table-wrap { margin: 14px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.55; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead th { background: var(--soft); font-weight: 700; border-bottom: 1px solid #cfd4dc; }
+tbody tr:last-child td { border-bottom: 0; }
+table.dense { font-size: 13.5px; }
+table.dense th, table.dense td { padding: 8px 9px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.center { text-align: center; }
+.nw { white-space: nowrap; }
+.long { min-width: 16em; }
+td:not(.nw):not(.long) { min-width: 8em; }
+.note { margin: 14px 0; padding: 12px 16px; border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--accent-soft); }
+.note p { margin: 4px 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.kpi { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; min-width: 0; }
+.kpi-label { color: var(--muted); font-size: 13px; }
+.kpi-value { margin-top: 2px; font-size: 23px; font-weight: 700; line-height: 1.35; }
+.kpi-long { font-size: 18px; }
+.kpi-note { margin-top: 2px; color: var(--muted); font-size: 13px; }
+.chart { margin: 18px 0; padding: 14px 16px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.chart figcaption { margin-bottom: 8px; font-size: 14.5px; font-weight: 700; }
+.chart svg { display: block; width: 100%; height: auto; }
+.toc { margin: 16px 0; padding: 12px 18px; border-radius: 8px; background: var(--soft); }
+.toc ul { margin: 0; padding-left: 0; list-style: none; }
+@media (max-width: 640px) {
+  body { font-size: 15px; }
+  .page { margin: 0; padding: 26px 18px 34px; border: 0; border-radius: 0; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; margin-top: 32px; }
+}
+@page { size: A4; margin: 18mm; }
+@media print {
+  body { background: #fff; font-size: 11pt; }
+  .page { max-width: none; margin: 0; padding: 0; border: 0; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  tr, figure, .chart, .kpi, .note, pre, img { break-inside: avoid; }
+  thead { display: table-header-group; }
+  .table-wrap { overflow: visible; }
+  table { font-size: 9.5pt; }
+  .nw { white-space: normal; }
+  .long, td:not(.nw):not(.long) { min-width: 0; }
+  pre { white-space: pre-wrap; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="report-head">
+    <p class="nw">2026년 12월 23일 · 게임 제작 기록</p>
+    <h1>카드 짝 맞추기 게임 제작 과정</h1>
+    <p>카드 짝 맞추기 게임을 game 폴더에 index.html 하나, 외부 라이브러리 없이 만들기로 했습니다. 만들기 전에 완료 기준을 먼저 정하려고 질문을 하나씩 했고, 다섯 개 모두 추천대로 확정한 뒤 구현과 확인까지 진행했습니다. 이 페이지는 그 기준과 구현·검증 과정을 한 장으로 정리한 것입니다.</p>
+  </div>
+
+  <h2>1. 요청과 진행 방식</h2>
+  <p>게임 자체보다 완료 기준을 먼저 정하는 데 시간을 쓰기로 했습니다. 질문은 한 번에 하나씩 추천 답과 함께 했고, 최대 5개를 넘지 않게 했습니다.</p>
+  <div class="table-wrap">
+    <table>
+      <caption class="nw">확정한 완료 기준</caption>
+      <thead>
+        <tr>
+          <th style="width:4em">순서</th>
+          <th>정한 기준</th>
+          <th>추천대로 확정한 내용</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="nw">1</td>
+          <td>카드 구성</td>
+          <td>4×4 격자에 8쌍, 모두 16장</td>
+        </tr>
+        <tr>
+          <td class="nw">2</td>
+          <td>종료 조건</td>
+          <td>이동 제한 없이, 8쌍을 모두 맞추면 시도 횟수와 시간을 보여 주고 다시 시작 버튼 표시</td>
+        </tr>
+        <tr>
+          <td class="nw">3</td>
+          <td>틀린 카드 처리</td>
+          <td>0.7초 뒤 자동으로 다시 뒤집히고, 맞힌 카드는 고정. 판정 중에는 입력 잠금</td>
+        </tr>
+        <tr>
+          <td class="nw">4</td>
+          <td>화면과 반응</td>
+          <td>차분한 색과 0.35초 뒤집기 애니메이션, 모바일 한 화면, 키보드 선택 가능</td>
+        </tr>
+        <tr>
+          <td class="nw">5</td>
+          <td>시간과 기록</td>
+          <td>첫 클릭부터 시간 표시, 최고 기록을 브라우저에 저장(적은 시도, 같으면 짧은 시간), 새 기록 표시</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>2. 구현한 방식</h2>
+  <p>game/index.html 한 파일에 HTML, CSS, JavaScript를 모두 넣었습니다. 외부 라이브러리, 웹폰트, 이미지는 쓰지 않았습니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:10em">구성</th>
+          <th>방식</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>카드 배치</td>
+          <td>8개 그림을 각각 2장씩 만들어 섞은 뒤 4×4에 배치. 새 게임마다 순서가 바뀜</td>
+        </tr>
+        <tr>
+          <td>뒤집기와 판정</td>
+          <td>클릭한 두 장을 비교하고, 같으면 뒤집힌 채 고정하고, 다르면 0.7초 뒤 다시 뒤집음</td>
+        </tr>
+        <tr>
+          <td>입력 잠금</td>
+          <td>두 장이 뒤집혀 판정하는 동안에는 다른 카드를 누를 수 없음</td>
+        </tr>
+        <tr>
+          <td>시간과 시도</td>
+          <td>첫 클릭부터 타이머 시작. 두 장을 뒤집을 때마다 시도 1 증가</td>
+        </tr>
+        <tr>
+          <td>종료와 결과</td>
+          <td>8쌍 완성 시 시도 횟수와 시간을 보여 주고 다시 시작 버튼 표시</td>
+        </tr>
+        <tr>
+          <td>최고 기록</td>
+          <td>브라우저 localStorage에 저장. 시도가 적고, 같으면 시간이 짧은 쪽이 최고이며 새 기록이면 표시</td>
+        </tr>
+        <tr>
+          <td>화면</td>
+          <td>카드 뒤집기 애니메이션, 맞힌 카드 강조, 모바일에서도 4열 유지, 키보드 버튼 선택, 모션 최소화 설정 대응</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>3. 확인한 과정</h2>
+  <p>이 컴퓨터에는 Python이 없어서 Python 기반 서버는 쓸 수 없었습니다. 대신 PowerShell로 임시 로컬 서버를 띄우고 브라우저에서 페이지를 열어 확인했습니다. 브라우저 도구가 file:// 직접 열기를 허용하지 않아 로컬 주소를 사용했습니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>확인 항목</th>
+          <th>확인한 결과</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>초기 화면</td>
+          <td>16장 카드와 시간·시도·최고 기록 표시</td>
+        </tr>
+        <tr>
+          <td>카드 클릭</td>
+          <td>시간이 흐르고 시도가 늘며 카드가 뒤집힘</td>
+        </tr>
+        <tr>
+          <td>틀린 짝</td>
+          <td>0.7초 뒤 자동으로 다시 뒤집힘</td>
+        </tr>
+        <tr>
+          <td>맞는 짝</td>
+          <td>뒤집힌 채 고정되고 다음 카드로 진행</td>
+        </tr>
+        <tr>
+          <td>승리</td>
+          <td>8쌍 완성 시 결과 화면과 새 기록 표시</td>
+        </tr>
+        <tr>
+          <td>다시 시작</td>
+          <td>시간과 시도가 0으로 돌아가고 최고 기록은 유지</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>승리 흐름을 빨리 확인하려고 실제 8판 대신 1쌍(2장)짜리 임시 페이지를 썼고, 실제 최고 기록이 남지 않도록 별도 저장 키를 사용했습니다. 확인이 끝나면 임시 파일과 서버 스크립트를 지우고 서버를 닫았습니다.</p>
+  <p>확인 중 승리 후 '최고 기록' 숫자가 갱신되지 않는 문제를 발견해, 결과 표시 뒤에 기록 갱신을 추가했습니다. 수정한 페이지에서 기록이 반영되고 다시 시작이 정상인지 확인했습니다.</p>
+
+  <h2>4. 참고와 한계</h2>
+  <ul>
+    <li>파일을 직접 열 때 브라우저가 저장소(localStorage)를 막으면 최고 기록만 표시되지 않을 수 있고, 게임 진행은 정상입니다.</li>
+    <li>카드 이모지 모양은 기기와 브라우저에 따라 달라질 수 있습니다.</li>
+    <li>반응형 레이아웃은 데스크톱 브라우저에서 확인했고, 휴대폰 실기기 화면은 직접 확인하지 않았습니다.</li>
+    <li>시간은 초 단위로 표시하며, 현재 game 폴더에는 index.html 하나만 있습니다.</li>
+  </ul>
+  <div class="note">
+    <p>이 정리는 실제로 진행한 작업을 기준으로 작성했습니다. 모바일 실기기 확인은 하지 않았고, 그 부분은 가정하지 않고 한계로 남겨 두었습니다.</p>
+  </div>
+</main>
+</body>
+</html>

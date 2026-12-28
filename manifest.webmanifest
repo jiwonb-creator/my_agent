@@ -1,0 +1,25 @@
+{
+  "name": "냉장고 재고",
+  "short_name": "냉장고",
+  "description": "냉장고 품목과 소비기한을 간단히 기록하는 웹 앱",
+  "lang": "ko",
+  "start_url": "./app.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2f6f5e",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

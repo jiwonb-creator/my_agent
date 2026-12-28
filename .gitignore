@@ -1,0 +1,11 @@
+github-publish/
+.env
+*.mp4
+*.mov
+.DS_Store
+agents-memo.txt
+draft.md
+topic.html
+mail-eval/train.csv
+mail-eval/valid.csv
+mail-eval/test_questions.csv
