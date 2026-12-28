@@ -9,3 +9,4 @@ topic.html
 mail-eval/train.csv
 mail-eval/valid.csv
 mail-eval/test_questions.csv
+.verify/
