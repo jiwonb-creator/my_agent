@@ -1,4 +1,4 @@
-const CACHE = 'fridge-app-v19';
+const CACHE = 'fridge-app-v21';
 const ASSETS = [
   './app.html',
   './manifest.webmanifest',
