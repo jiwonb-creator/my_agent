@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>다중 패스 OCR 테스트</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; line-height: 1.5; }
+    pre { white-space: pre-wrap; background: #f4f4f4; padding: 16px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>다중 패스 OCR 테스트</h1>
+  <p id="progress">실행 중...</p>
+  <pre id="out">결과 대기...</pre>
+
+  <script src="ocr/tesseract.min.js"></script>
+  <script src="ocr.js?v=8"></script>
+  <script>
+    const progress = document.getElementById('progress');
+    const out = document.getElementById('out');
+
+    async function run() {
+      const files = ['test-01.jpg', 'test-06.jpg', 'test-07.png', 'test-08.jpg', 'test-11.jpg'];
+      const results = [];
+
+      for (const name of files) {
+        progress.textContent = name + ' 읽는 중...';
+        const started = performance.now();
+        const response = await fetch('test-photos/' + name);
+        const blob = await response.blob();
+        const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
+        const result = await window.FridgeOcr.recognize(file);
+        results.push({
+          file: name,
+          ms: Math.round(performance.now() - started),
+          ok: result.ok,
+          reason: result.reason || null,
+          confidence: Number(result.confidence || 0),
+          chosen: result.chosen ? result.chosen.value : null,
+          dates: result.dates ? result.dates.map((date) => date.value) : [],
+          ambiguous: result.dates ? result.dates.filter((date) => date.ambiguous).map((date) => date.value) : [],
+          passes: result.passes || [],
+          text: result.text ? result.text.slice(0, 300) : ''
+        });
+      }
+
+      out.textContent = JSON.stringify(results, null, 2);
+      progress.textContent = '완료';
+    }
+
+    run();
+  </script>
+</body>
+</html>

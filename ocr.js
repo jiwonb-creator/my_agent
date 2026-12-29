@@ -145,9 +145,12 @@
     });
   }
 
-  async function prepareImage(file) {
-    const maxDimension = 2400;
-    const minDimension = 1200;
+  async function prepareImage(file, options = {}) {
+    const maxDimension = options.maxDimension === undefined ? 2400 : options.maxDimension;
+    const minDimension = options.minDimension === undefined ? 1200 : options.minDimension;
+    const contrast = options.contrast === undefined ? 1.6 : options.contrast;
+    const threshold = options.threshold === undefined ? null : options.threshold;
+    const rotate = options.rotate || 0;
 
     let source = null;
     try {
@@ -160,8 +163,27 @@
 
     if (!source) source = await loadImageFile(file);
 
-    const longSide = Math.max(source.width, source.height);
-    const shortSide = Math.min(source.width, source.height);
+    let working = source;
+    if (rotate !== 0) {
+      const radian = rotate * Math.PI / 180;
+      const sin = Math.abs(Math.sin(radian));
+      const cos = Math.abs(Math.cos(radian));
+      const width = Math.round(source.width * cos + source.height * sin);
+      const height = Math.round(source.width * sin + source.height * cos);
+      const rotated = document.createElement('canvas');
+      rotated.width = width;
+      rotated.height = height;
+      const context = rotated.getContext('2d');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, width, height);
+      context.translate(width / 2, height / 2);
+      context.rotate(radian);
+      context.drawImage(source, -source.width / 2, -source.height / 2);
+      working = rotated;
+    }
+
+    const longSide = Math.max(working.width, working.height);
+    const shortSide = Math.min(working.width, working.height);
     const scale = Math.min(
       4,
       Math.max(1, Math.min(maxDimension / longSide, minDimension / shortSide))
@@ -177,19 +199,21 @@
     const context = canvas.getContext('2d', { alpha: false });
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, width, height);
-    context.drawImage(source, 0, 0, width, height);
+    context.drawImage(working, 0, 0, width, height);
 
     if (typeof source.close === 'function') source.close();
+    if (working !== source && typeof working.close === 'function') working.close();
 
     const imageData = context.getImageData(0, 0, width, height);
     const pixels = imageData.data;
 
     for (let index = 0; index < pixels.length; index += 4) {
       const gray = pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114;
-      const boosted = Math.min(255, Math.max(0, (gray - 128) * 1.6 + 128));
-      pixels[index] = boosted;
-      pixels[index + 1] = boosted;
-      pixels[index + 2] = boosted;
+      const boosted = Math.min(255, Math.max(0, (gray - 128) * contrast + 128));
+      const value = threshold === null ? boosted : (boosted >= threshold ? 255 : 0);
+      pixels[index] = value;
+      pixels[index + 1] = value;
+      pixels[index + 2] = value;
     }
 
     context.putImageData(imageData, 0, 0);
@@ -274,8 +298,20 @@
     return workerPromise;
   }
 
-  function fail(reason, text, confidence) {
-    return { ok: false, reason, text: text || '', confidence: Number(confidence) || 0, dates: [] };
+  async function recognizePass(image, psm) {
+    const data = await Tesseract.recognize(image, 'eng', {
+      workerPath: new URL('ocr/worker.min.js', BASE).href,
+      corePath: OCR_ROOT,
+      langPath: new URL('ocr/lang/', BASE).href,
+      workerBlobURL: false,
+      gzip: false,
+      tessedit_pageseg_mode: String(psm)
+    });
+    return data.data || {};
+  }
+
+  function fail(reason, text, confidence, passes) {
+    return { ok: false, reason, text: text || '', confidence: Number(confidence) || 0, dates: [], passes: passes || [] };
   }
 
   async function recognize(file) {
@@ -285,24 +321,80 @@
 
     try {
       const prepared = await prepareImage(file);
-      const worker = await getWorker();
-      const result = await worker.recognize(prepared);
-      const data = result.data || {};
-      const text = String(data.text || '');
-      const confidence = Number(data.confidence);
+      const thresholded = await prepareImage(file, { threshold: 160 });
+      const rotated = await prepareImage(file, { rotate: -5 });
+      const highRes = await prepareImage(file, { maxDimension: 4000, minDimension: 0 });
+      const passes = [
+        { name: 'prepared', image: prepared, psm: 6 },
+        { name: 'thresholded', image: thresholded, psm: 6 },
+        { name: 'rotated', image: rotated, psm: 6 },
+        { name: 'high-res', image: highRes, psm: 3 },
+        { name: 'original', image: file, psm: 11 }
+      ];
+      const candidates = new Map();
+      let bestText = '';
+      let bestConfidence = -1;
+      const passResults = [];
 
-      if (!text.trim()) return fail('empty', 'image:' + prepared.size + ' type:' + prepared.type, confidence);
+      for (const pass of passes) {
+        const data = await recognizePass(pass.image, pass.psm);
+        const text = String(data.text || '');
+        const confidence = Number(data.confidence || 0);
 
-      const extracted = extractDates(text, confidence);
-      if (extracted.ok) return extracted;
-      if (extracted.reason === 'no-date' && Number.isFinite(confidence) && confidence >= MIN_CONFIDENCE) {
-        return fail('no-date', text, confidence);
+        passResults.push({
+          name: pass.name,
+          psm: pass.psm,
+          size: pass.image.size,
+          type: pass.image.type,
+          textLength: text.length,
+          confidence,
+          text: text.slice(0, 200)
+        });
+
+        if (text.length > bestText.length) {
+          bestText = text;
+          bestConfidence = confidence;
+        }
+
+        const extracted = extractDates(text, confidence);
+        if (!extracted.ok) continue;
+
+        for (const date of extracted.dates) {
+          const existing = candidates.get(date.value);
+          if (existing) {
+            existing.confidence = Math.max(existing.confidence, confidence);
+            existing.ambiguous = existing.ambiguous && date.ambiguous;
+          } else {
+            candidates.set(date.value, Object.assign({}, date, { confidence: Math.max(confidence, date.confidence || 0) }));
+          }
+        }
       }
-      return fail('low-confidence', text, confidence);
+
+      if (candidates.size > 0) {
+        const list = [...candidates.values()].sort((a, b) => a.value.localeCompare(b.value));
+        const unambiguous = list.filter((date) => !date.ambiguous);
+        const pool = unambiguous.length ? unambiguous : list;
+        return {
+          ok: true,
+          text: bestText,
+          confidence: bestConfidence,
+          passes: passResults,
+          dates: list,
+          chosen: pool[pool.length - 1],
+          ambiguous: list.some((date) => date.ambiguous)
+        };
+      }
+
+      if (bestText.trim()) {
+        return bestConfidence >= MIN_CONFIDENCE
+          ? fail('no-date', bestText, bestConfidence, passResults)
+          : fail('low-confidence', bestText, bestConfidence, passResults);
+      }
+      return fail('empty', '', 0, passResults);
     } catch (error) {
       workerPromise = null;
       workerBroken = true;
-      return fail('unreadable', error && error.message ? String(error.message) : '', 0);
+      return fail('unreadable', error && error.message ? String(error.message) : '', 0, passResults);
     }
   }
 

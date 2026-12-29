@@ -3790,6 +3790,8 @@
       let ocrBusy = false;
       let ocrCandidates = [];
       let ocrSelected = 0;
+      let ocrEstimate = false;
+      let ocrSuggestion = null;
       let cropFile = null;
       let cropObjectUrl = null;
       let cropBusy = false;
@@ -5581,33 +5583,113 @@
         });
       }
 
-      function openOcrModal(failure) {
+      function expandYear(value) {
+        return value <= 68 ? 2000 + value : 1900 + value;
+      }
+
+      function dateFromParts(year, month, day) {
+        if (!year || !month || !day || year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+          return null;
+        }
+        const date = new Date(year, month - 1, day);
+        if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+          return null;
+        }
+        return toDateString(date);
+      }
+
+      function lastDayOfMonth(year, month) {
+        return new Date(year, month, 0).getDate();
+      }
+
+      function inferDateFromText(text) {
+        if (!text) return null;
+        const full = /(?<!\d)(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)/;
+        const shortFull = /(?<!\d)(\d{2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)/;
+        const match = text.match(full) || text.match(shortFull);
+        if (match) {
+          const year = match[1].length === 4 ? Number(match[1]) : expandYear(Number(match[1]));
+          const date = dateFromParts(year, Number(match[2]), Number(match[3]));
+          if (date) return { value: date, label: 'OCR 날짜 추정' };
+        }
+        const yearMonth = /(?<!\d)(\d{4})\s*[.\-/]\s*(\d{1,2})(?!\s*[.\-/]\s*\d{1,2})(?!\d)/;
+        const partial = text.match(yearMonth);
+        if (partial) {
+          const year = Number(partial[1]);
+          const month = Number(partial[2]);
+          if (month >= 1 && month <= 12) {
+            const date = dateFromParts(year, month, lastDayOfMonth(year, month));
+            if (date) return { value: date, label: '연·월만 보여서 마지막 날로 추정' };
+          }
+        }
+        return { value: todayString(), label: '오늘 기준 추정' };
+      }
+
+      function suggestDateFromResult(result) {
+        const texts = [];
+        if (result && result.text) texts.push(result.text);
+        (result && result.passes || []).forEach((pass) => {
+          if (pass && pass.text) texts.push(pass.text);
+        });
+        return inferDateFromText(texts.join('\n'));
+      }
+
+      function openOcrModal(failure, suggestion) {
         ocrOpen = true;
-        ocrTitle.textContent = failure ? '날짜를 인식하지 못했어요' : '날짜를 확인해요';
-        ocrMessage.textContent = failure
-          ? '날짜를 인식할 수 없습니다. 다시 찍어주세요.'
-          : (ocrCandidates.some((date) => date.ambiguous)
-            ? '형식이 확실하지 않을 수 있어요. 이 날짜가 맞습니까?'
-            : '이 날짜가 맞습니까?');
-        ocrDate.hidden = ocrCandidates.length === 0;
-        ocrDate.textContent = ocrCandidates.length
-          ? formatDate(ocrCandidates[ocrSelected].value) + ' (' + ocrCandidates[ocrSelected].value + ')'
-          : '';
-        renderOcrCandidates();
-        ocrConfirm.hidden = failure;
+        ocrEstimate = Boolean(failure && suggestion);
+        ocrSuggestion = ocrEstimate ? suggestion : null;
+
+        if (ocrEstimate) {
+          ocrTitle.textContent = '날짜를 추정했어요';
+          ocrMessage.textContent = '날짜를 인식하지 못했어요. 아래 추정 날짜를 확인해 주세요. 다르면 직접 수정해 주세요.';
+          ocrCandidates = [];
+          ocrSelected = 0;
+          ocrDate.hidden = false;
+          ocrDate.textContent = formatDate(ocrSuggestion.value) + ' (' + ocrSuggestion.value + ') · 추정';
+          renderOcrCandidates();
+          ocrConfirm.hidden = false;
+          ocrConfirm.textContent = '이 추정으로 채우기';
+        } else {
+          ocrTitle.textContent = failure ? '날짜를 인식하지 못했어요' : '날짜를 확인해요';
+          ocrMessage.textContent = failure
+            ? '날짜를 인식할 수 없습니다. 다시 찍어주세요.'
+            : (ocrCandidates.some((date) => date.ambiguous)
+              ? '형식이 확실하지 않을 수 있어요. 이 날짜가 맞습니까?'
+              : '이 날짜가 맞습니까?');
+          if (failure) {
+            ocrCandidates = [];
+            ocrSelected = 0;
+          }
+          ocrDate.hidden = ocrCandidates.length === 0;
+          ocrDate.textContent = ocrCandidates.length
+            ? formatDate(ocrCandidates[Math.min(ocrSelected, ocrCandidates.length - 1)].value) + ' (' + ocrCandidates[Math.min(ocrSelected, ocrCandidates.length - 1)].value + ')'
+            : '';
+          renderOcrCandidates();
+          ocrConfirm.hidden = failure;
+          ocrConfirm.textContent = '맞아요';
+        }
         ocrModal.hidden = false;
         setFormLocked(true);
-        (failure ? ocrEdit : ocrConfirm).focus();
+        (ocrEstimate || failure ? ocrEdit : ocrConfirm).focus();
       }
 
       function closeOcrModal() {
         ocrOpen = false;
         ocrModal.hidden = true;
         ocrCandidateList.replaceChildren();
+        ocrEstimate = false;
+        ocrSuggestion = null;
         setFormLocked(false);
       }
 
       function commitOcrDate() {
+        if (ocrEstimate && ocrSuggestion) {
+          expiryInput.value = ocrSuggestion.value;
+          closeOcrModal();
+          setHint('추정 날짜 ' + ocrSuggestion.value + '로 채웠어요. 꼭 확인해 주세요.', 'hint', true);
+          expiryInput.focus();
+          return;
+        }
         const selected = ocrCandidates[ocrSelected];
         if (!selected) return;
         expiryInput.value = selected.value;
@@ -5617,8 +5699,12 @@
       }
 
       function editOcrDate() {
-        const selected = ocrCandidates[ocrSelected];
-        if (selected) expiryInput.value = selected.value;
+        if (ocrEstimate && ocrSuggestion) {
+          expiryInput.value = ocrSuggestion.value;
+        } else {
+          const selected = ocrCandidates[ocrSelected];
+          if (selected) expiryInput.value = selected.value;
+        }
         closeOcrModal();
         setHint('소비기한을 직접 수정해 주세요.', 'hint', false);
         expiryInput.focus();
@@ -5726,17 +5812,27 @@
           const cropped = await window.FridgeOcr.cropToFile(cropFile, sourceRect);
           const result = await window.FridgeOcr.recognize(cropped);
           closeCropScreen();
+          let suggestion = null;
           if (result.ok) {
             ocrCandidates = result.dates;
             ocrSelected = ocrCandidates.length - 1;
+            ocrEstimate = false;
+            ocrSuggestion = null;
           } else {
             ocrCandidates = [];
             ocrSelected = 0;
+            ocrEstimate = false;
+            ocrSuggestion = null;
+            suggestion = suggestDateFromResult(result);
           }
-          openOcrModal(!result.ok);
+          openOcrModal(!result.ok, suggestion);
         } catch (error) {
           closeCropScreen();
-          openOcrModal(true);
+          ocrCandidates = [];
+          ocrSelected = 0;
+          ocrEstimate = false;
+          ocrSuggestion = null;
+          openOcrModal(true, null);
         } finally {
           cropBusy = false;
           cropRecognize.disabled = false;
