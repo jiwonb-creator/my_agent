@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PaddleOCR 소비기한 인식 테스트</title>
+  <style>
+    :root {
+      --ink: #1e2a24;
+      --muted: #5d6b63;
+      --line: #d8d3c6;
+      --soft: #f4f1e8;
+      --green: #2f6f5e;
+      --green-soft: #e6f1ea;
+      --red: #a3322a;
+      --red-soft: #fbeae7;
+      --amber: #8a5a00;
+      --amber-soft: #fdf1d9;
+      --gray-soft: #eef0ea;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 28px 20px 64px;
+      background: var(--soft);
+      color: var(--ink);
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+
+    .wrap { max-width: 1360px; margin: 0 auto; }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+    }
+
+    .lede {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .panel {
+      margin: 0 0 22px;
+      padding: 18px;
+      border: 1.5px solid #2c3a32;
+      border-radius: 14px;
+      background: #ffffff;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 12px;
+    }
+
+    button {
+      min-height: 44px;
+      padding: 9px 16px;
+      border: 1.5px solid #2c3a32;
+      border-radius: 10px;
+      background: var(--green);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #ffffff;
+      color: #2c3a32;
+    }
+
+    button:disabled {
+      background: #9aa79f;
+      border-color: #9aa79f;
+      cursor: default;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    .status.warn { color: var(--red); font-weight: 700; }
+
+    .note {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .mono {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid #b9b2a2;
+      border-radius: 10px;
+      background: #ffffff;
+    }
+
+    table {
+      width: 100%;
+      min-width: 1080px;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    caption {
+      caption-side: top;
+      padding: 10px 12px;
+      color: var(--muted);
+      font-size: 12.5px;
+      text-align: left;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding: 9px 10px;
+      border-bottom: 1.5px solid #2c3a32;
+      background: #eae6da;
+      color: #26312b;
+      font-size: 12px;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #e4dfd2;
+      vertical-align: top;
+    }
+
+    tbody tr:nth-child(even) { background: #faf8f2; }
+
+    tbody tr:last-child td { border-bottom: 0; }
+
+    .verdict {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .verdict.ok { color: #1f5c48; }
+    .verdict.no { color: var(--red); }
+    .verdict.none { color: var(--amber); }
+    .verdict.error { color: #6b4c9a; }
+
+    .text-cell {
+      min-width: 260px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 12.5px;
+    }
+
+    .score-cell {
+      min-width: 190px;
+      font-size: 12px;
+      color: #3b4740;
+    }
+
+    .summary-table {
+      min-width: 760px;
+    }
+
+    .summary-table td:last-child,
+    .summary-table th:last-child {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .total-row td {
+      border-top: 2px solid #2c3a32;
+      font-weight: 700;
+      background: #f0ece1;
+    }
+
+    pre {
+      margin: 0;
+      padding: 12px;
+      overflow: auto;
+      border: 1px solid #b9b2a2;
+      border-radius: 10px;
+      background: #1d2621;
+      color: #e9e5d8;
+      font-size: 12px;
+      line-height: 1.45;
+      max-height: 260px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .kv {
+      margin: 0;
+      font-size: 13px;
+    }
+
+    .kv div {
+      margin: 4px 0;
+    }
+
+    .kv strong {
+      display: inline-block;
+      min-width: 150px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .rule {
+      margin: 0;
+      padding: 10px 12px;
+      border-left: 4px solid var(--green);
+      background: var(--green-soft);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>PaddleOCR 소비기한 인식 테스트</h1>
+    <p class="lede">
+      잘린 사진에 인식 모델만 쓰는 A, 잘린 사진에 위치 찾기와 인식을 함께 쓰는 B, 사진 전체에 위치 찾기와 인식을 쓰는 C를 따로 잽니다.
+      A와 B는 기존 테스트와 같은 14장의 좌표와 ‘딱 맞게’·‘여유 있게’ 자르기를 사용하고, C는 참고용입니다.
+    </p>
+
+    <section class="panel">
+      <h2>실행</h2>
+      <div class="toolbar">
+        <button id="run-one" type="button">test-07 먼저 실행</button>
+        <button id="run-all" type="button">전체 실행</button>
+        <button id="stop" type="button" class="secondary">중지</button>
+        <span id="status" class="status" role="status" aria-live="polite">대기 중</span>
+      </div>
+      <div class="two-col">
+        <div>
+          <h2 style="font-size:15px;">초기화</h2>
+          <div id="init-info" class="kv">아직 모델을 불러오지 않았습니다.</div>
+        </div>
+        <div>
+          <h2 style="font-size:15px;">네트워크 기록</h2>
+          <div id="network-info" class="kv">아직 요청이 없습니다.</div>
+        </div>
+      </div>
+      <p class="rule">
+        회전 규칙: 입력이 세로(가로 &lt; 세로)이면 0° → 90° → 270°를 모두 시도합니다.
+        날짜가 있는 회전 중 인식 점수 합계가 가장 높은 회전을 고르고, 동률이면 작은 각도를 고릅니다.
+        날짜가 없으면 점수 합계가 가장 높은 회전의 결과를 ‘못 찾음’으로 기록합니다.
+        이 선택은 입력 크기와 OCR 점수만 사용하며, 정답은 보지 않습니다.
+      </p>
+      <p class="note">
+        정답과 파일명은 평가용 표에만 있습니다. 인식 호출에는 이미지 입력만 전달합니다.
+        날짜 변환은 앱 코드의 <code>FridgeOcr.extractDates()</code>를 직접 호출합니다.
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>요약</h2>
+      <div class="table-wrap">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th scope="col">조건</th>
+              <th scope="col">측정</th>
+              <th scope="col">맞음</th>
+              <th scope="col">틀림</th>
+              <th scope="col">못 찾음</th>
+              <th scope="col">오류</th>
+              <th scope="col">장당 평균 시간</th>
+            </tr>
+          </thead>
+          <tbody id="summary">
+            <tr><td colspan="7">결과가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        첫 로딩 시간은 초기화 패널의 값을 봅니다. A/B의 시간은 자르기와 인식, 날짜 변환을 모두 포함하며,
+        세로 사진은 회전한 횟수도 포함됩니다. Tesseract와 비교하는 조건은 A와 B입니다.
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>사진별 결과</h2>
+      <div class="table-wrap">
+        <table>
+          <caption>
+            A/B는 딱 맞게·여유 있게 각 14장, C는 전체 14장입니다. 회전은 세로 입력에서만 시도합니다.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">조건</th>
+              <th scope="col">사진</th>
+              <th scope="col">자르기</th>
+              <th scope="col">선택 회전</th>
+              <th scope="col">정답</th>
+              <th scope="col">선택 날짜</th>
+              <th scope="col">판정</th>
+              <th scope="col">시간(ms)</th>
+              <th scope="col">읽은 글자</th>
+              <th scope="col">점수</th>
+              <th scope="col">비고</th>
+            </tr>
+          </thead>
+          <tbody id="rows">
+            <tr><td colspan="11">결과가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>실행 로그</h2>
+      <pre id="log">대기 중입니다.</pre>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      window.__networkLog = [];
+      const sameOrigin = (value) => {
+        let url;
+        try {
+          url = new URL(value, location.href);
+        } catch (error) {
+          return false;
+        }
+        if (url.protocol === 'data:' || url.protocol === 'blob:') return true;
+        return url.origin === location.origin;
+      };
+      window.sameOrigin = sameOrigin;
+      const recordRequest = (value, kind) => {
+        if (!value) return;
+        let absolute;
+        try {
+          absolute = new URL(value, location.href).href;
+        } catch (error) {
+          return;
+        }
+        window.__networkLog.push({
+          url: absolute,
+          kind,
+          external: !sameOrigin(absolute),
+          at: Math.round(performance.now())
+        });
+      };
+
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const value = typeof input === 'string' ? input : (input && input.url) || '';
+        recordRequest(value, 'fetch');
+        return originalFetch(input, init);
+      };
+
+      const originalOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (method, url) {
+        recordRequest(url, 'xhr');
+        return originalOpen.apply(this, arguments);
+      };
+
+      if (navigator.sendBeacon) {
+        const originalBeacon = navigator.sendBeacon.bind(navigator);
+        navigator.sendBeacon = (url, data) => {
+          recordRequest(url, 'beacon');
+          return originalBeacon(url, data);
+        };
+      }
+
+      if (window.WebSocket) {
+        const OriginalWebSocket = window.WebSocket;
+        window.WebSocket = class extends OriginalWebSocket {
+          constructor(url, protocols) {
+            recordRequest(url, 'websocket');
+            super(url, protocols);
+          }
+        };
+      }
+    })();
+  </script>
+
+  <script src="ocr.js"></script>
+  <script src="ocr-paddle/vendor/opencv-js/dist/opencv.js"></script>
+  <script src="ocr-paddle/vendor/clipper-lib/clipper.js"></script>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "@paddleocr/paddleocr-js": "./ocr-paddle/vendor/paddleocr-js/dist/index.js",
+        "js-yaml": "./ocr-paddle/vendor/js-yaml/dist/js-yaml.js",
+        "clipper-lib": "./ocr-paddle/vendor/shims/clipper.js",
+        "@techstark/opencv-js": "./ocr-paddle/vendor/shims/opencv.js",
+        "onnxruntime-web": "./ocr-paddle/vendor/onnxruntime-web/ort.wasm.min.js"
+      }
+    }
+  </script>
+
+  <script>
+    (() => {
+      const show = (message) => {
+        const log = document.getElementById('log');
+        if (!log) return;
+        const prefix = log.textContent === '대기 중입니다.' ? '' : log.textContent + '\n';
+        log.textContent = prefix + '[페이지 오류] ' + message;
+      };
+      window.addEventListener('error', (event) => show(event.message || '알 수 없는 오류'));
+      window.addEventListener('unhandledrejection', (event) => {
+        const reason = event.reason && event.reason.message ? event.reason.message : String(event.reason);
+        show('거부된 약속: ' + reason);
+      });
+      setTimeout(() => {
+        const log = document.getElementById('log');
+        if (log && !window.__paddleModuleStarted) {
+          log.textContent += '\n[진단] 모듈 스크립트가 시작되지 않았습니다. import map/경로/파일 형식을 확인하세요.';
+        }
+      }, 4000);
+    })();
+  </script>
+
+  <script type="module">
+    import { PaddleOCR } from '@paddleocr/paddleocr-js';
+
+    (() => {
+      'use strict';
+
+      window.__paddleModuleStarted = true;
+      window.__paddleDebug = false;
+
+      const PHOTOS = [
+        { file: 'test-01.jpg', expected: '2025-03-26', rect: [214, 620, 405, 795] },
+        { file: 'test-02.jpg', expected: '2022-07-06', rect: [173, 190, 417, 292] },
+        { file: 'test-03.jpg', expected: '2027-06-22', rect: [1609, 2160, 2110, 2290] },
+        { file: 'test-04.jpg', expected: '2027-01-26', rect: [150, 110, 272, 140] },
+        { file: 'test-05.jpg', expected: '2027-12-14', rect: [175, 200, 282, 232] },
+        { file: 'test-06.jpg', expected: '2026-12-31', rect: [30, 165, 275, 222] },
+        { file: 'test-07.png', expected: '2028-10-18', rect: [357, 512, 530, 552] },
+        { file: 'test-08.jpg', expected: '2027-05-30', rect: [70, 14, 204, 34] },
+        { file: 'test-09.jpg', expected: '2027-05-21', rect: [132, 392, 275, 424] },
+        { file: 'test-10.jpg', expected: '2027-02-07', rect: [168, 102, 310, 136] },
+        { file: 'test-11.jpg', expected: '2027-10-02', rect: [636, 2546, 1760, 2920] },
+        { file: 'test-12.jpg', expected: '2027-10-02', rect: [973, 2846, 2037, 3180] },
+        { file: 'test-13.jpg', expected: '2028-08-18', rect: [561, 2022, 1108, 2224] },
+        { file: 'test-14.jpg', expected: '2027-06-23', rect: [958, 2119, 1213, 3146] }
+      ];
+
+      const MODES = [
+        { id: 'exact', label: '딱 맞게' },
+        { id: 'padded', label: '여유 있게' }
+      ];
+
+      const MODEL_CONFIG = {
+        detName: 'PP-OCRv5_mobile_det',
+        recName: 'korean_PP-OCRv5_mobile_rec',
+        detUrl: 'ocr-paddle/models/det.tar',
+        recUrl: 'ocr-paddle/models/rec.tar',
+        wasmPaths: new URL('ocr-paddle/vendor/onnxruntime-web/', window.location.href).href
+      };
+
+      const rowsBody = document.getElementById('rows');
+      const summaryBody = document.getElementById('summary');
+      const statusEl = document.getElementById('status');
+      const logEl = document.getElementById('log');
+      const initEl = document.getElementById('init-info');
+      const networkEl = document.getElementById('network-info');
+      const runOneButton = document.getElementById('run-one');
+      const runAllButton = document.getElementById('run-all');
+      const stopButton = document.getElementById('stop');
+
+      let ocr = null;
+      let firstLoadMs = null;
+      let initSummary = null;
+      let results = [];
+      let stopRequested = false;
+      let currentRun = 0;
+      const failureCounts = new Map();
+
+      const log = (message) => {
+        const line = `[${new Date().toLocaleTimeString('ko-KR')}] ${message}`;
+        logEl.textContent = `${logEl.textContent === '대기 중입니다.' ? '' : logEl.textContent + '\n'}${line}`;
+      };
+      log('모듈 시작');
+
+      const setStatus = (message, warn = false) => {
+        statusEl.textContent = message;
+        statusEl.className = 'status' + (warn ? ' warn' : '');
+      };
+
+      const sumScore = (items) => items.reduce((sum, item) => sum + item.score, 0);
+      const averageScore = (items) => items.length ? sumScore(items) / items.length : 0;
+
+      const normalizeItems = (items) => (items || [])
+        .map((item) => ({
+          text: String(item && item.text != null ? item.text : ''),
+          score: Number(item && item.score != null ? item.score : 0)
+        }))
+        .filter((item) => item.text.length > 0);
+
+      const expandRect = (rect, padX, padY) => {
+        const left = rect[0];
+        const top = rect[1];
+        const right = rect[2];
+        const bottom = rect[3];
+        const width = right - left;
+        const height = bottom - top;
+        const x1 = Math.round(left - width * padX);
+        const y1 = Math.round(top - height * padY);
+        const x2 = Math.round(right + width * padX);
+        const y2 = Math.round(bottom + height * padY);
+        return { left: x1, top: y1, width: x2 - x1, height: y2 - y1 };
+      };
+
+      const rectFor = (photo, mode) => {
+        if (mode.id === 'exact') {
+          return {
+            left: photo.rect[0],
+            top: photo.rect[1],
+            width: photo.rect[2] - photo.rect[0],
+            height: photo.rect[3] - photo.rect[1]
+          };
+        }
+        return expandRect(photo.rect, 0.25, 0.5);
+      };
+
+      const orientationsFor = (width, height) => (width < height ? [0, 90, 270] : [0]);
+
+      const rotateCanvas = (canvas, degrees) => {
+        if (degrees === 0) return canvas;
+        const swap = degrees === 90 || degrees === 270;
+        const width = swap ? canvas.height : canvas.width;
+        const height = swap ? canvas.width : canvas.height;
+        const rotated = document.createElement('canvas');
+        rotated.width = width;
+        rotated.height = height;
+        const context = rotated.getContext('2d');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, width, height);
+        context.translate(width / 2, height / 2);
+        context.rotate((degrees * Math.PI) / 180);
+        context.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+        return rotated;
+      };
+
+      const fileCache = new Map();
+
+      const loadFile = async (name) => {
+        if (fileCache.has(name)) return fileCache.get(name);
+        const response = await fetch('test-photos/' + name);
+        if (!response.ok) throw new Error('사진 요청 실패: HTTP ' + response.status + ' (' + name + ')');
+        const blob = await response.blob();
+        const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
+        fileCache.set(name, file);
+        return file;
+      };
+
+      const blobToCanvas = async (blob) => {
+        const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return canvas;
+      };
+
+      const fileToCanvas = async (file) => {
+        const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return canvas;
+      };
+
+      const runRecognitionOnly = async (image) => {
+        const source = await ocr.sourceToMat(ocr.cv, image);
+        if (!source || !source.mat) throw new Error('인식 입력 변환 실패: cv.Mat이 없습니다.');
+        try {
+          const output = await ocr.recModel.predict(ocr.cv, [source.mat]);
+          return normalizeItems(output);
+        } finally {
+          if (source && typeof source.dispose === 'function') source.dispose();
+        }
+      };
+
+      const runDetectionAndRecognition = async (image) => {
+        const output = await ocr.predict(image);
+        const first = output && output[0] ? output[0] : null;
+        return normalizeItems(first && first.items ? first.items : []);
+      };
+
+      const runAttempt = async (image, condition, angle) => {
+        const started = performance.now();
+        const raw = condition === 'A'
+          ? await runRecognitionOnly(image)
+          : await runDetectionAndRecognition(image);
+        const items = normalizeItems(raw);
+        const text = items.map((item) => item.text).join('\n');
+        const score = sumScore(items);
+        const parsed = window.FridgeOcr.extractDates(text, items.length ? score / items.length : 0, null);
+        if (window.__paddleDebug) {
+          log(`${condition} ${angle}° items=${items.length} textLen=${text.length} parsed=${parsed ? 'object' : 'undefined'} ok=${parsed ? parsed.ok : '-'}`);
+        }
+        return {
+          angle,
+          items,
+          text,
+          score,
+          ms: Math.round(performance.now() - started),
+          parsed
+        };
+      };
+
+      const runOne = async (photo, mode, condition) => {
+        const file = await loadFile(photo.file);
+        const started = performance.now();
+        const source = condition === 'C'
+          ? await fileToCanvas(file)
+          : await blobToCanvas(await window.FridgeOcr.cropToFile(file, rectFor(photo, mode)));
+        const angles = orientationsFor(source.width, source.height);
+        const attempts = [];
+
+        for (const angle of angles) {
+          const image = angle === 0 ? source : rotateCanvas(source, angle);
+          attempts.push(await runAttempt(image, condition, angle));
+        }
+
+        const usable = attempts.filter((attempt) => attempt.parsed);
+        const withDate = usable.filter((attempt) => attempt.parsed.ok);
+        const pool = withDate.length ? withDate : usable;
+        const scoreOf = (item) => sumScore(item.items);
+        const chosen = pool.reduce((best, item) => !best || scoreOf(item) > scoreOf(best) ? item : best, null);
+        if (window.__paddleDebug) {
+          log(`runOne attempts=${attempts.length} usable=${usable.length} withDate=${withDate.length} chosen=${chosen ? 'object' : 'null'} sameFirst=${chosen && withDate.length ? chosen === withDate[0] : '-'} keys=${chosen ? Object.keys(chosen).join(',') : '-'} parsedType=${chosen && chosen.parsed ? typeof chosen.parsed : 'none'} chosenOk=${chosen && chosen.parsed ? chosen.parsed.ok : '-'}`);
+        }
+        if (!chosen || !chosen.parsed) throw new Error('선택된 회전의 인식 결과가 없습니다.');
+        const selected = chosen.parsed.ok && chosen.parsed.chosen ? chosen.parsed.chosen.value : null;
+        const verdict = selected ? (selected === photo.expected ? '맞음' : '틀림') : '못 찾음';
+        const totalMs = Math.round(performance.now() - started);
+        const attemptText = attempts.map((attempt, index) => (
+          `${angles[index]}°: ${attempt.parsed && attempt.parsed.ok && attempt.parsed.chosen ? attempt.parsed.chosen.value : '날짜 없음'}`
+        )).join(' / ');
+
+        return {
+          condition,
+          modeLabel: mode ? mode.label : '전체',
+          file: photo.file,
+          expected: photo.expected,
+          selected: selected || '—',
+          verdict,
+          totalMs,
+          chosenMs: chosen.ms,
+          orientation: chosen.angle,
+          text: chosen.text,
+          items: chosen.items,
+          parsed: chosen.parsed,
+          attempts,
+          note: attempts.length > 1
+            ? `회전 ${angles.length}회 시도 · 선택 ${chosen.angle}°(선택 ${chosen.ms}ms / 총 ${totalMs}ms) · ${attemptText}`
+            : `${attemptText} · ${chosen.ms}ms`
+        };
+      };
+
+      const summarize = (filter) => {
+        const rows = results.filter(filter);
+        const count = (verdict) => rows.filter((row) => row.verdict === verdict).length;
+        const timed = rows.filter((row) => Number.isFinite(row.totalMs));
+        const average = timed.length
+          ? Math.round(timed.reduce((sum, row) => sum + row.totalMs, 0) / timed.length)
+          : null;
+        return {
+          total: rows.length,
+          ok: count('맞음'),
+          wrong: count('틀림'),
+          none: count('못 찾음'),
+          error: count('오류'),
+          average
+        };
+      };
+
+      const renderSummary = () => {
+        const entries = [
+          { label: 'A · 잘린 사진 + 인식만 · 딱 맞게', filter: (row) => row.condition === 'A' && row.modeLabel === '딱 맞게' },
+          { label: 'A · 잘린 사진 + 인식만 · 여유 있게', filter: (row) => row.condition === 'A' && row.modeLabel === '여유 있게' },
+          { label: 'B · 잘린 사진 + 검출+인식 · 딱 맞게', filter: (row) => row.condition === 'B' && row.modeLabel === '딱 맞게' },
+          { label: 'B · 잘린 사진 + 검출+인식 · 여유 있게', filter: (row) => row.condition === 'B' && row.modeLabel === '여유 있게' },
+          { label: 'C · 전체 + 검출+인식 · 참고용', filter: (row) => row.condition === 'C' },
+          { label: 'A + B 합계', filter: (row) => row.condition === 'A' || row.condition === 'B' },
+          { label: '전체', filter: () => true }
+        ];
+
+        summaryBody.replaceChildren();
+        entries.forEach((entry, index) => {
+          const data = summarize(entry.filter);
+          const isTotal = index === entries.length - 1;
+          const tr = document.createElement('tr');
+          if (isTotal) tr.className = 'total-row';
+
+          const label = document.createElement('th');
+          label.scope = 'row';
+          label.textContent = entry.label;
+          tr.appendChild(label);
+
+          [data.total, data.ok, data.wrong, data.none, data.error].forEach((value) => {
+            const cell = document.createElement('td');
+            cell.textContent = String(value);
+            tr.appendChild(cell);
+          });
+
+          const average = document.createElement('td');
+          average.textContent = data.average === null ? '—' : data.average.toLocaleString('ko-KR') + ' ms';
+          tr.appendChild(average);
+          summaryBody.appendChild(tr);
+        });
+      };
+
+      const renderRows = () => {
+        rowsBody.replaceChildren();
+        if (!results.length) {
+          const row = document.createElement('tr');
+          const cell = document.createElement('td');
+          cell.colSpan = 11;
+          cell.textContent = '결과가 없습니다.';
+          row.appendChild(cell);
+          rowsBody.appendChild(row);
+          return;
+        }
+
+        results.forEach((row) => {
+          const tr = document.createElement('tr');
+          const values = [
+            row.condition,
+            row.file,
+            row.modeLabel,
+            String(row.orientation) + '°',
+            row.expected,
+            row.selected,
+            row.verdict,
+            row.totalMs == null ? '—' : row.totalMs.toLocaleString('ko-KR'),
+            row.text || '—',
+            row.items.map((item) => item.score.toFixed(3)).join(', ') || '—',
+            row.note || '—'
+          ];
+
+          values.forEach((value, index) => {
+            const cell = document.createElement('td');
+            cell.textContent = value;
+            if (index === 3 || index === 5 || index === 7) cell.className = 'mono';
+            if (index === 8) cell.className = 'text-cell';
+            if (index === 9) cell.className = 'score-cell';
+            tr.appendChild(cell);
+          });
+
+          const verdictCell = tr.children[6];
+          verdictCell.className = 'verdict '
+            + (row.verdict === '맞음' ? 'ok' : row.verdict === '틀림' ? 'no' : row.verdict === '못 찾음' ? 'none' : 'error');
+
+          rowsBody.appendChild(tr);
+        });
+      };
+
+      const renderNetwork = () => {
+        const external = new Set(window.__networkLog.filter((entry) => entry.external).map((entry) => entry.url));
+        performance.getEntriesByType('resource').forEach((entry) => {
+          if (!sameOrigin(entry.name)) external.add(entry.name);
+        });
+        const list = [...external];
+        const lines = [
+          `전체 기록: ${window.__networkLog.length}건`,
+          `외부 요청: ${list.length}건`
+        ];
+        if (list.length) lines.push(...list);
+        else lines.push('로컬 주소만 확인되었습니다. 외부 주소가 없습니다.');
+        networkEl.textContent = lines.join('\n');
+      };
+
+      const failureKey = (error) => String((error && error.message) || error).replace(/\d+/g, '#').trim();
+
+      const registerFailure = async (error, label) => {
+        const key = failureKey(error);
+        const count = (failureCounts.get(key) || 0) + 1;
+        failureCounts.set(key, count);
+        const detail = error && error.stack ? error.stack : (error && error.message ? error.message : String(error));
+        log(`${label} 실패 ${count}/3: ${detail}`);
+        if (count >= 3) {
+          stopRequested = true;
+          return { stopped: true };
+        }
+        return { error };
+      };
+
+      const ensureOcr = async () => {
+        if (ocr) return ocr;
+        const started = performance.now();
+        log('PaddleOCR.js와 로컬 모델을 초기화하는 중...');
+        ocr = await PaddleOCR.create({
+          textDetectionModelName: MODEL_CONFIG.detName,
+          textDetectionModelAsset: { url: MODEL_CONFIG.detUrl },
+          textRecognitionModelName: MODEL_CONFIG.recName,
+          textRecognitionModelAsset: { url: MODEL_CONFIG.recUrl },
+          ortOptions: {
+            backend: 'wasm',
+            numThreads: 1,
+            wasmPaths: MODEL_CONFIG.wasmPaths
+          }
+        });
+        firstLoadMs = Math.round(performance.now() - started);
+        initSummary = ocr.getInitializationSummary ? ocr.getInitializationSummary() : null;
+        const assets = initSummary && initSummary.assets ? initSummary.assets : [];
+        initEl.innerHTML = '';
+        const add = (label, value) => {
+          const row = document.createElement('div');
+          const strong = document.createElement('strong');
+          strong.textContent = label;
+          row.appendChild(strong);
+          row.appendChild(document.createTextNode(String(value)));
+          initEl.appendChild(row);
+        };
+        add('인식 모델', MODEL_CONFIG.recName);
+        add('검출 모델', MODEL_CONFIG.detName);
+        add('런타임', 'onnxruntime-web 1.31.1 · wasm · numThreads 1');
+        add('모델 초기화 시간', firstLoadMs.toLocaleString('ko-KR') + ' ms');
+        add('실행 제공자', initSummary ? `${initSummary.detProvider} / ${initSummary.recProvider}` : '—');
+        add('모델 파일', assets.map((asset) => `${asset.url.split('/').pop()} (${Math.round(asset.bytes / 1024)} KiB)`).join(' · ') || '—');
+        renderNetwork();
+        log(`초기화 완료 · ${firstLoadMs} ms`);
+        return ocr;
+      };
+
+      const runCases = async (tasks) => {
+        const runId = ++currentRun;
+        results = [];
+        failureCounts.clear();
+        stopRequested = false;
+        renderSummary();
+        renderRows();
+        log(`실행 시작 · ${tasks.length}회`);
+
+        for (let index = 0; index < tasks.length; index += 1) {
+          if (stopRequested) {
+            log('사용자가 중지했습니다.');
+            break;
+          }
+          const task = tasks[index];
+          setStatus(`실행 중 (${index + 1}/${tasks.length}) · ${task.condition} · ${task.photo.file} · ${task.modeLabel}`);
+          try {
+            const row = await runOne(task.photo, task.mode, task.condition);
+            results.push(row);
+            log(`${row.condition} · ${row.file} · ${row.modeLabel} · ${row.verdict} · ${row.totalMs} ms`);
+          } catch (error) {
+            const handled = await registerFailure(error, `${task.condition} · ${task.photo.file} · ${task.mode ? task.mode.label : '전체'}`);
+            if (handled.stopped) break;
+            results.push({
+                condition: task.condition,
+                modeLabel: task.modeLabel,
+                file: task.photo.file,
+                expected: task.photo.expected,
+                selected: '—',
+                verdict: '오류',
+                totalMs: null,
+                chosenMs: null,
+                orientation: 0,
+                text: '',
+                items: [],
+                parsed: { ok: false, reason: 'error' },
+                attempts: [],
+                note: '오류: ' + (error && error.message ? error.message : String(error))
+              });
+            }
+
+          renderSummary();
+          renderRows();
+          renderNetwork();
+          if (currentRun !== runId) break;
+        }
+
+        if (stopRequested) {
+          setStatus('실행 중단 · 같은 문제가 3번 발생했습니다.', true);
+        } else {
+          setStatus(`완료 · ${results.length}회 측정`);
+        }
+        renderSummary();
+        renderRows();
+        renderNetwork();
+      };
+
+      const oneTasks = () => {
+        const photo = PHOTOS.find((item) => item.file === 'test-07.png');
+        return [
+          { photo, mode: MODES[0], condition: 'A' },
+          { photo, mode: MODES[1], condition: 'A' },
+          { photo, mode: MODES[0], condition: 'B' },
+          { photo, mode: MODES[1], condition: 'B' },
+          { photo, mode: null, condition: 'C' }
+        ];
+      };
+
+      const allTasks = () => {
+        const tasks = [];
+        PHOTOS.forEach((photo) => {
+          MODES.forEach((mode) => {
+            tasks.push({ photo, mode, condition: 'A' });
+            tasks.push({ photo, mode, condition: 'B' });
+          });
+          tasks.push({ photo, mode: null, condition: 'C' });
+        });
+        return tasks;
+      };
+
+      runOneButton.addEventListener('click', async () => {
+        runOneButton.disabled = true;
+        runAllButton.disabled = true;
+        stopButton.disabled = false;
+        try {
+          await ensureOcr();
+          await runCases(oneTasks());
+        } catch (error) {
+          log('실행 실패: ' + (error && error.message ? error.message : String(error)));
+          setStatus('실행 실패 · 로그를 확인하세요.', true);
+        } finally {
+          runOneButton.disabled = false;
+          runAllButton.disabled = false;
+          stopButton.disabled = true;
+        }
+      });
+
+      runAllButton.addEventListener('click', async () => {
+        runOneButton.disabled = true;
+        runAllButton.disabled = true;
+        stopButton.disabled = false;
+        try {
+          await ensureOcr();
+          await runCases(allTasks());
+        } catch (error) {
+          log('실행 실패: ' + (error && error.message ? error.message : String(error)));
+          setStatus('실행 실패 · 로그를 확인하세요.', true);
+        } finally {
+          runOneButton.disabled = false;
+          runAllButton.disabled = false;
+          stopButton.disabled = true;
+        }
+      });
+
+      stopButton.addEventListener('click', () => {
+        stopRequested = true;
+        log('중지 요청을 받았습니다. 현재 측정이 끝나면 멈춥니다.');
+      });
+
+      log('페이지 준비 완료. test-07 먼저 실행하거나 전체 실행을 누르세요.');
+      renderSummary();
+      renderRows();
+      renderNetwork();
+    })();
+  </script>
+</body>
+</html>

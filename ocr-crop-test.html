@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OCR 크롭 정확도 테스트</title>
+  <style>
+    :root {
+      --ink: #1e2a24;
+      --muted: #5d6b63;
+      --line: #d8d3c6;
+      --soft: #f4f1e8;
+      --green: #2f6f5e;
+      --green-soft: #e6f1ea;
+      --red: #a3322a;
+      --red-soft: #fbeae7;
+      --amber: #8a5a00;
+      --amber-soft: #fdf1d9;
+      --gray-soft: #eef0ea;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 28px 20px 56px;
+      background: var(--soft);
+      color: var(--ink);
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+
+    .lede {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 10px;
+    }
+
+    button {
+      min-height: 44px;
+      padding: 9px 16px;
+      border: 1.5px solid #2c3a32;
+      border-radius: 10px;
+      background: var(--green);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      background: #9aa79f;
+      border-color: #9aa79f;
+      cursor: default;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    .headline {
+      margin: 0 0 16px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .note {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .banner {
+      margin: 0 0 18px;
+      padding: 12px 14px;
+      border: 1.5px solid var(--amber);
+      border-radius: 10px;
+      background: var(--amber-soft);
+      color: #5f4100;
+      font-size: 13.5px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1.5px solid #2c3a32;
+      border-radius: 14px;
+      background: #ffffff;
+    }
+
+    table {
+      width: 100%;
+      min-width: 900px;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    caption {
+      caption-side: top;
+      padding: 12px 14px;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: left;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding: 10px 12px;
+      border-bottom: 1.5px solid #2c3a32;
+      background: #eae6da;
+      color: #26312b;
+      font-size: 12.5px;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 9px 12px;
+      border-bottom: 1px solid #e4dfd2;
+      vertical-align: top;
+    }
+
+    tbody tr:nth-child(even) {
+      background: #faf8f2;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .mono {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .verdict {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .verdict.ok {
+      color: #1f5c48;
+    }
+
+    .verdict.no {
+      color: var(--red);
+    }
+
+    .verdict.none {
+      color: var(--amber);
+    }
+
+    .verdict.pending {
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .note-cell {
+      color: var(--muted);
+      font-size: 12.5px;
+      min-width: 190px;
+    }
+
+    .summary-title {
+      margin: 28px 0 10px;
+      font-size: 18px;
+    }
+
+    .summary-table {
+      min-width: 620px;
+    }
+
+    .summary-table td:last-child,
+    .summary-table th:last-child {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .total-row td {
+      border-top: 2px solid #2c3a32;
+      font-weight: 700;
+      background: #f0ece1;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>OCR 크롭 정확도 테스트</h1>
+    <p class="lede">
+      test-photos의 14장을 '딱 맞게'와 '여유 있게' 두 방식으로 잘라 OCR한 뒤, 앱에서 처음 고르는 날짜와 비교합니다.
+      앱의 첫 선택은 FridgeOcr.recognize()가 result.chosen으로 정한 날짜입니다.
+    </p>
+
+    <div class="toolbar">
+      <button id="run" type="button">다시 실행</button>
+      <span id="status" class="status" role="status" aria-live="polite">대기 중</span>
+    </div>
+
+    <p id="headline" class="headline">결과 대기 중...</p>
+    <p class="note">
+      좌표는 원본 픽셀 기준 [왼쪽, 위, 오른쪽, 아래]입니다. '여유 있게'는 좌우로 너비의 25%씩, 위아래로 높이의 50%씩 확장합니다.
+      걸린 시간은 자르기와 인식에 걸린 시간이며, 첫 측정에는 Tesseract 워커 준비 시간이 포함됩니다.
+      ocr.js와 app.html은 버그 수정으로 바꿨고, sw.js의 캐시 버전은 올렸습니다.
+    </p>
+    <p id="banner" class="banner" hidden></p>
+
+    <div class="table-wrap">
+      <table>
+        <caption>사진 14장 × 자르기 방식 2가지 = 28회 측정</caption>
+        <thead>
+          <tr>
+            <th scope="col">사진</th>
+            <th scope="col">자르기</th>
+            <th scope="col">정답</th>
+            <th scope="col">선택된 날짜</th>
+            <th scope="col">판정</th>
+            <th scope="col">걸린 시간</th>
+            <th scope="col">비고</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <h2 class="summary-title">합계</h2>
+    <div class="table-wrap">
+      <table class="summary-table">
+        <thead>
+          <tr>
+            <th scope="col">자르기</th>
+            <th scope="col">측정</th>
+            <th scope="col">맞음</th>
+            <th scope="col">틀림</th>
+            <th scope="col">못 찾음</th>
+            <th scope="col">틀렸는데 불확실 없음</th>
+            <th scope="col">평균 시간</th>
+          </tr>
+        </thead>
+        <tbody id="summary"></tbody>
+      </table>
+    </div>
+
+    <h2 class="summary-title">extractDates 예시</h2>
+    <div class="table-wrap">
+      <table>
+        <caption>버그 2·3 예시 문자열을 FridgeOcr.extractDates()로 하나씩 실행합니다.</caption>
+        <thead>
+          <tr>
+            <th scope="col">예시 문자열</th>
+            <th scope="col">기대</th>
+            <th scope="col">실제 선택된 날짜</th>
+            <th scope="col">실제 추출 날짜</th>
+            <th scope="col">판정</th>
+          </tr>
+        </thead>
+        <tbody id="examples"></tbody>
+      </table>
+    </div>
+
+    <h2 class="summary-title">깨진 이미지 다음 인식</h2>
+    <div class="toolbar">
+      <button id="broken-run" type="button">깨진 파일 후 test-07 확인</button>
+      <span id="broken-status" class="status" role="status" aria-live="polite">대기 중</span>
+    </div>
+    <p id="broken-out" class="note">버튼을 누르면 깨진 이미지를 먼저 인식하고, 이어서 test-07.png를 인식합니다.</p>
+  </div>
+
+  <script src="ocr/tesseract.min.js"></script>
+  <script src="ocr.js?v=10"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const PHOTOS = [
+        { file: 'test-01.jpg', expected: '2025-03-26', rect: [214, 620, 405, 795] },
+        { file: 'test-02.jpg', expected: '2022-07-06', rect: [173, 190, 417, 292] },
+        { file: 'test-03.jpg', expected: '2027-06-22', rect: [1609, 2160, 2110, 2290] },
+        { file: 'test-04.jpg', expected: '2027-01-26', rect: [150, 110, 272, 140] },
+        { file: 'test-05.jpg', expected: '2027-12-14', rect: [175, 200, 282, 232] },
+        { file: 'test-06.jpg', expected: '2026-12-31', rect: [30, 165, 275, 222] },
+        { file: 'test-07.png', expected: '2028-10-18', rect: [357, 512, 530, 552] },
+        { file: 'test-08.jpg', expected: '2027-05-30', rect: [70, 14, 204, 34] },
+        { file: 'test-09.jpg', expected: '2027-05-21', rect: [132, 392, 275, 424] },
+        { file: 'test-10.jpg', expected: '2027-02-07', rect: [168, 102, 310, 136] },
+        { file: 'test-11.jpg', expected: '2027-10-02', rect: [636, 2546, 1760, 2920] },
+        { file: 'test-12.jpg', expected: '2027-10-02', rect: [973, 2846, 2037, 3180] },
+        { file: 'test-13.jpg', expected: '2028-08-18', rect: [561, 2022, 1108, 2224] },
+        { file: 'test-14.jpg', expected: '2027-06-23', rect: [958, 2119, 1213, 3146] }
+      ];
+
+      const MODES = [
+        { id: 'exact', label: '딱 맞게' },
+        { id: 'padded', label: '여유 있게' }
+      ];
+
+      const rowsBody = document.getElementById('rows');
+      const summaryBody = document.getElementById('summary');
+      const statusEl = document.getElementById('status');
+      const headlineEl = document.getElementById('headline');
+      const bannerEl = document.getElementById('banner');
+      const runButton = document.getElementById('run');
+
+      const results = [];
+      let running = false;
+
+      function expandRect(rect, padX, padY) {
+        const left = rect[0];
+        const top = rect[1];
+        const right = rect[2];
+        const bottom = rect[3];
+        const width = right - left;
+        const height = bottom - top;
+        const x1 = Math.round(left - width * padX);
+        const y1 = Math.round(top - height * padY);
+        const x2 = Math.round(right + width * padX);
+        const y2 = Math.round(bottom + height * padY);
+        return { left: x1, top: y1, width: x2 - x1, height: y2 - y1 };
+      }
+
+      function rectFor(photo, mode) {
+        if (mode.id === 'exact') {
+          return {
+            left: photo.rect[0],
+            top: photo.rect[1],
+            width: photo.rect[2] - photo.rect[0],
+            height: photo.rect[3] - photo.rect[1]
+          };
+        }
+        return expandRect(photo.rect, 0.25, 0.5);
+      }
+
+      async function loadFiles() {
+        const files = new Map();
+        await Promise.all(PHOTOS.map(async (photo) => {
+          try {
+            const response = await fetch('test-photos/' + photo.file);
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            const blob = await response.blob();
+            files.set(photo.file, new File([blob], photo.file, { type: blob.type || 'image/jpeg' }));
+          } catch (error) {
+            files.set(photo.file, null);
+          }
+        }));
+        return files;
+      }
+
+      function makeRow(photo, mode) {
+        const values = [photo.file, mode.label, photo.expected, '—', '측정 중', '—', '—'];
+        const cells = values.map((text) => {
+          const cell = document.createElement('td');
+          cell.textContent = text;
+          return cell;
+        });
+        cells[0].className = 'mono';
+        cells[3].className = 'mono';
+        cells[4].className = 'verdict pending';
+        cells[5].className = 'mono';
+        const row = document.createElement('tr');
+        row.append(...cells);
+        rowsBody.appendChild(row);
+        return { cells, verdict: cells[4], time: cells[5], note: cells[6] };
+      }
+
+      function finishRow(row, outcome) {
+        row.cells[3].textContent = outcome.selected || '—';
+        row.verdict.textContent = outcome.verdict;
+        row.verdict.className = 'verdict '
+          + (outcome.verdict === '맞음' ? 'ok' : outcome.verdict === '틀림' ? 'no' : 'none');
+        row.time.textContent = outcome.ms === null ? '—' : outcome.ms.toLocaleString('ko-KR') + ' ms';
+        row.note.textContent = outcome.note || '—';
+      }
+
+      async function runCase(photo, mode, files) {
+        const file = files.get(photo.file);
+        if (!file) {
+          return { selected: null, verdict: '못 찾음', ms: null, note: '사진을 불러오지 못했습니다.' };
+        }
+
+        const rect = rectFor(photo, mode);
+        const started = performance.now();
+        try {
+          const cropped = await window.FridgeOcr.cropToFile(file, rect);
+          const result = await window.FridgeOcr.recognize(cropped);
+          const ms = Math.round(performance.now() - started);
+          const selected = result.ok && result.chosen ? result.chosen.value : null;
+          let verdict = '못 찾음';
+          if (selected) verdict = selected === photo.expected ? '맞음' : '틀림';
+
+          let note = '';
+          const parts = [];
+          if (result.uncertain === true) parts.push('불확실');
+          if (!result.ok) parts.push('사유: ' + (result.reason || 'unknown'));
+          else if (!selected) parts.push('사유: 날짜 없음');
+          else if (verdict === '틀림') parts.push('OCR 텍스트: ' + String(result.text || '').replace(/\s+/g, ' ').slice(0, 160));
+          note = parts.join(' · ');
+
+          return { selected, verdict, ms, note, uncertain: result.uncertain === true };
+        } catch (error) {
+          return {
+            selected: null,
+            verdict: '못 찾음',
+            ms: Math.round(performance.now() - started),
+            note: '오류: ' + (error && error.message ? error.message : String(error)),
+            uncertain: false
+          };
+        }
+      }
+
+      function summarize(modeId) {
+        const rows = results.filter((entry) => modeId === 'all' || entry.mode === modeId);
+        const count = (verdict) => rows.filter((entry) => entry.verdict === verdict).length;
+        const timed = rows.filter((entry) => entry.ms !== null);
+        const average = timed.length
+          ? Math.round(timed.reduce((sum, entry) => sum + entry.ms, 0) / timed.length)
+          : null;
+        const wrongNotUncertain = rows.filter((entry) => entry.verdict === '틀림' && entry.uncertain !== true).length;
+        return {
+          total: rows.length,
+          ok: count('맞음'),
+          wrong: count('틀림'),
+          none: count('못 찾음'),
+          wrongNotUncertain,
+          average
+        };
+      }
+
+      function renderSummary() {
+        summaryBody.replaceChildren();
+
+        const entries = MODES.map((mode) => ({ label: mode.label, data: summarize(mode.id) }));
+        entries.push({ label: '전체', data: summarize('all') });
+
+        entries.forEach((entry, index) => {
+          const isTotal = index === entries.length - 1;
+          const tr = document.createElement('tr');
+          if (isTotal) tr.className = 'total-row';
+
+          const label = document.createElement('th');
+          label.scope = 'row';
+          label.textContent = entry.label;
+          tr.appendChild(label);
+
+          [entry.data.total, entry.data.ok, entry.data.wrong, entry.data.none, entry.data.wrongNotUncertain].forEach((value) => {
+            const cell = document.createElement('td');
+            cell.textContent = String(value);
+            tr.appendChild(cell);
+          });
+
+          const average = document.createElement('td');
+          average.textContent = entry.data.average === null
+            ? '—'
+            : entry.data.average.toLocaleString('ko-KR') + ' ms';
+          tr.appendChild(average);
+
+          summaryBody.appendChild(tr);
+        });
+      }
+
+      function headlineText() {
+        const overall = summarize('all');
+        return '맞음 ' + overall.ok + ' · 틀림 ' + overall.wrong + ' · 못 찾음 ' + overall.none
+          + ' (총 ' + overall.total + '회)';
+      }
+
+      async function runAll() {
+        if (running) return;
+
+        if (!window.FridgeOcr) {
+          bannerEl.hidden = false;
+          bannerEl.textContent = 'ocr.js를 불러오지 못했습니다. 로컬 서버에서 이 페이지를 다시 열어 주세요.';
+          statusEl.textContent = '준비 실패';
+          return;
+        }
+
+        running = true;
+        runButton.disabled = true;
+        results.length = 0;
+        rowsBody.replaceChildren();
+        summaryBody.replaceChildren();
+        headlineEl.textContent = '결과 대기 중...';
+        statusEl.textContent = '사진을 불러오는 중...';
+
+        const files = await loadFiles();
+        if (location.protocol === 'file:') {
+          bannerEl.hidden = false;
+          bannerEl.textContent = 'file://로는 사진을 읽을 수 없습니다. 로컬 서버로 이 페이지를 열어 주세요.';
+        }
+
+        try {
+          for (const photo of PHOTOS) {
+            for (const mode of MODES) {
+              statusEl.textContent = photo.file + ' · ' + mode.label + ' · 인식 중...';
+              const row = makeRow(photo, mode);
+              let outcome;
+
+              try {
+                outcome = await runCase(photo, mode, files);
+              } catch (error) {
+                outcome = {
+                  selected: null,
+                  verdict: '못 찾음',
+                  ms: null,
+                  note: '오류: ' + (error && error.message ? error.message : String(error))
+                };
+              }
+
+              finishRow(row, outcome);
+              results.push({
+                file: photo.file,
+                expected: photo.expected,
+                mode: mode.id,
+                modeLabel: mode.label,
+                ...outcome
+              });
+            }
+          }
+        } finally {
+          running = false;
+          runButton.disabled = false;
+          renderSummary();
+          headlineEl.textContent = results.length ? headlineText() : '결과 없음';
+          statusEl.textContent = results.length
+            ? '완료 · ' + results.length + '회 측정'
+            : '측정 없음';
+        }
+      }
+
+      const EXAMPLES = [
+        { text: '2026.12.31', expected: '2026-12-31' },
+        { text: '2026. 12. 31', expected: '2026-12-31' },
+        { text: '2026 12 31', expected: '2026-12-31' },
+        { text: '2026년 12월 31일', expected: '2026-12-31' },
+        { text: '20261231', expected: '2026-12-31' },
+        { text: '26.12.31', expected: '2026-12-31' },
+        { text: '27.01.2684', expected: '2027-01-26' },
+        { text: '31.12.2026', expected: '2026-12-31' },
+        { text: '27.01.26', expected: '2027-01-26' },
+        { text: '22.06.20부터 22.07.06까지', expected: '2022-07-06' },
+        { text: '271231', expected: '2027-12-31' },
+        { text: '270126', expected: '2027-01-26' },
+        { text: '261005', expected: '2026-10-05' },
+        { text: '2026.12.3184', expected: '2026-12-31' },
+        { text: '2027.02.30', expected: null, rejected: true }
+      ];
+
+      function renderExamples() {
+        const body = document.getElementById('examples');
+        body.replaceChildren();
+
+        EXAMPLES.forEach((item) => {
+          let result;
+          try {
+            result = window.FridgeOcr.extractDates(item.text, 0);
+          } catch (error) {
+            result = { ok: false, reason: String(error && error.message ? error.message : error), dates: [] };
+          }
+
+          const selected = result.ok && result.chosen ? result.chosen.value : '—';
+          const dates = result.ok && result.dates.length ? result.dates.map((date) => date.value).join(', ') : '—';
+          const expectedText = item.rejected ? '거부' : item.expected;
+          const ok = item.rejected ? !result.ok : result.ok && selected === item.expected;
+          const verdict = ok ? '맞음' : '틀림';
+          const note = result.ok
+            ? (item.rejected ? '예상과 달리 날짜를 찾았습니다.' : '')
+            : '사유: ' + (result.reason || 'unknown');
+
+          const row = document.createElement('tr');
+          [item.text, expectedText, selected, dates + (note ? ' (' + note + ')' : '')].forEach((value) => {
+            const cell = document.createElement('td');
+            cell.textContent = value;
+            row.appendChild(cell);
+          });
+
+          const verdictCell = document.createElement('td');
+          verdictCell.textContent = verdict;
+          verdictCell.className = 'verdict ' + (verdict === '맞음' ? 'ok' : 'no');
+          row.appendChild(verdictCell);
+          body.appendChild(row);
+        });
+      }
+
+      if (location.protocol === 'file:') {
+        bannerEl.hidden = false;
+        bannerEl.textContent = 'file://로는 사진을 읽을 수 없습니다. 로컬 서버로 이 페이지를 열어 주세요.';
+        statusEl.textContent = '로컬 서버로 열어 주세요';
+      } else {
+        runAll();
+      }
+
+      renderExamples();
+
+      const brokenButton = document.getElementById('broken-run');
+      const brokenStatus = document.getElementById('broken-status');
+      const brokenOut = document.getElementById('broken-out');
+
+      async function loadOneFile(name) {
+        const response = await fetch('test-photos/' + name);
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const blob = await response.blob();
+        return new File([blob], name, { type: blob.type || 'image/png' });
+      }
+
+      async function runBrokenThenTest07() {
+        brokenButton.disabled = true;
+        brokenStatus.textContent = '실행 중...';
+        brokenOut.textContent = '깨진 이미지를 먼저 인식합니다...';
+
+        try {
+          const broken = new File([new Uint8Array([0, 1, 2, 3, 4, 5])], 'broken.jpg', { type: 'image/jpeg' });
+          const brokenResult = await window.FridgeOcr.recognize(broken);
+          const file = await loadOneFile('test-07.png');
+          const result = await window.FridgeOcr.recognize(file);
+          const selected = result.ok && result.chosen ? result.chosen.value : '—';
+          const ok = result.ok && selected === '2028-10-18';
+
+          brokenOut.textContent = '깨진 파일: ' + (brokenResult.ok ? '인식됨(예상과 다름)' : '실패 (' + (brokenResult.reason || 'unknown') + ')')
+            + ' · test-07.png: ' + selected + (ok ? ' (기대와 일치)' : ' (기대와 다름)');
+          brokenStatus.textContent = ok ? '통과' : '확인 필요';
+        } catch (error) {
+          brokenOut.textContent = '오류: ' + (error && error.message ? error.message : String(error));
+          brokenStatus.textContent = '실패';
+        } finally {
+          brokenButton.disabled = false;
+        }
+      }
+
+      brokenButton.addEventListener('click', runBrokenThenTest07);
+
+      runButton.addEventListener('click', runAll);
+    })();
+  </script>
+</body>
+</html>

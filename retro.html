@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>냉장고 재고 관리 AI — 일주일 회고</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    color: #141414;
+    background: #ffffff;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    word-break: keep-all;
+  }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 21pt;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .sub {
+    margin: 0 0 18px;
+    color: #555;
+    font-size: 10pt;
+  }
+  h2 {
+    margin: 20px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 2px solid #141414;
+    font-size: 14.5pt;
+    font-weight: 700;
+  }
+  h2:first-of-type { margin-top: 0; }
+  p { margin: 0 0 10px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  th, td {
+    border: 1px solid #333;
+    padding: 6px 7px;
+    vertical-align: top;
+    font-size: 9.3pt;
+    line-height: 1.4;
+  }
+  th {
+    background: #f1f1f1;
+    text-align: center;
+    font-weight: 700;
+  }
+  td:first-child { width: 19%; }
+  td:nth-child(2) { width: 13%; text-align: center; font-weight: 700; }
+  td:nth-child(3) { width: 40%; }
+  td:nth-child(4) { width: 28%; }
+  ul { margin: 0; padding-left: 14px; }
+  li { margin: 0 0 3px; }
+  li:last-child { margin-bottom: 0; }
+  .note {
+    margin-top: 14px;
+    padding-top: 8px;
+    border-top: 1px solid #999;
+    color: #444;
+    font-size: 9pt;
+  }
+  .summary {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border: 1.5px solid #141414;
+    background: #f7f7f7;
+    font-size: 11pt;
+  }
+  .summary strong { font-size: 11.5pt; }
+  @media print {
+    body { font-size: 10pt; }
+    th, td { font-size: 8.8pt; }
+    .page { page-break-after: always; }
+    .page:last-child { page-break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<section class="page">
+  <h1>냉장고 재고 관리 AI — 일주일 회고</h1>
+  <p class="sub">인터뷰 회고 · 채점 기준 5개와 KPT</p>
+
+  <h2>과제 한 줄</h2>
+  <p>품목(이름·양·소비기한)을 입력하면 소비기한 순 목록과 지난 품목 경고, 소비기한 7일 이내 재료를 쓰는 레시피 제안이 나오는 냉장고 재고 관리 앱.</p>
+
+  <h2>채점 기준 5개</h2>
+  <table>
+    <colgroup>
+      <col style="width:19%">
+      <col style="width:13%">
+      <col style="width:40%">
+      <col style="width:28%">
+    </colgroup>
+    <thead>
+      <tr>
+        <th scope="col">항목</th>
+        <th scope="col">내 평가</th>
+        <th scope="col">근거</th>
+        <th scope="col">다음에 고칠 것</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. 동작 여부<br><span style="font-weight:400">새로운 입력에도 동작했는지</span></td>
+        <td>중</td>
+        <td>수동 입력은 정상 동작. OCR 입력은 날짜를 제대로 인식하지 못함. 소비기한 년도에 5자리 숫자가 들어가는 오류가 있었음.</td>
+        <td>OCR 실패 시 수동 입력 흐름을 유지하고, 연도 자릿수를 검증해 5자리 입력을 막기.</td>
+      </tr>
+      <tr>
+        <td>2. 유의미 여부<br><span style="font-weight:400">없을 때보다 나아진 것</span></td>
+        <td>중</td>
+        <td>냉장고에 무엇이 있는지 파악하기 쉬워 확인·소모 시간이 일 15분에서 일 8분으로 줄었음. 5일 기준 주 75분에서 주 40분으로 줄어듦. 다만 초기 입력에 시간이 많이 걸림.</td>
+        <td>초기 입력 시간을 줄이는 방법을 찾고, 줄어든 시간과 늘어난 입력 시간을 함께 기록하기.</td>
+      </tr>
+      <tr>
+        <td>3. PoC 증거<br><span style="font-weight:400">어떤 지표로 몇 건을 검증했는지</span></td>
+        <td>중<br><span style="font-weight:400">(패들OCR만 보면 상)</span></td>
+        <td>테스트 사진 14장. 초기 측정 1/14, 테서렉트 기준선 4/14, 패들OCR 10/14.</td>
+        <td>실패한 4장의 원인을 분석하고, 실제 사진과 다양한 날짜 형식으로 다시 검증하기.</td>
+      </tr>
+      <tr>
+        <td>4. 사용자 경험<br><span style="font-weight:400">입력 과정에서 고민한 것</span></td>
+        <td>중</td>
+        <td>사진으로 찍으면 자동으로 날짜가 입력되도록 고민했으나, OCR 인식 성공률이 낮고 날짜가 없는 상품은 수동 입력이 필요했음.</td>
+        <td>인식률을 높이고, 실패 시 안내와 수동 입력 전환을 더 매끄럽게 만들기.</td>
+      </tr>
+      <tr>
+        <td>5. 서비스 디자인<br><span style="font-weight:400">AI 기본 디자인에서 바꾼 곳</span></td>
+        <td>중</td>
+        <td>기본 디자인은 모서리가 둥글고 폰트가 작으며 불필요한 문구가 많았음. 흰 배경·각진 모서리·왼쪽 정렬·아이콘과 파스텔 톤으로 다듬음.</td>
+        <td>문구를 더 줄이고, 글자 크기 기준을 통일해 화면마다 같은 기준으로 맞추기.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="note">평가는 인터뷰한 내용을 기준으로 했고, 근거는 이번 주에 말씀한 내용과 파일에 있는 숫자를 정리했어요. 5개 기준 모두 '중'이고, PoC 증거는 패들OCR만 보면 '상'이에요.</p>
+</section>
+
+<section class="page">
+  <h2>KPT</h2>
+  <table>
+    <colgroup>
+      <col style="width:24%">
+      <col style="width:38%">
+      <col style="width:38%">
+    </colgroup>
+    <thead>
+      <tr>
+        <th scope="col">Keep</th>
+        <th scope="col">Problem</th>
+        <th scope="col">Try</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>
+          <ul>
+            <li>테스트 케이스를 쉬운 것·어려운 것·틀려야 하는 것으로 나눠 검증.</li>
+          </ul>
+        </td>
+        <td>
+          <ul>
+            <li>비개발자라 OCR 도입과 모델명이 낯설었고, OCR 인식 실패로 입력 부분의 어려움을 해결하지 못함.</li>
+            <li>테스트 사진 준비가 어려웠음. 미래 날짜여야 하고 다양한 케이스가 필요했음.</li>
+          </ul>
+          <p style="margin:6px 0 0; font-size:8.8pt">그 외 막힘 없음.</p>
+        </td>
+        <td>
+          <ul>
+            <li>2주차에 실제로 사용해보고 걸린 시간·느낀 점을 기록해 기존과 변화를 확인.</li>
+            <li>여러 케이스로 테스트해보고 검증.</li>
+          </ul>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>2주차에 가져갈 것</h2>
+  <div class="summary">
+    <strong>여러 케이스를 가지고 테스트해보고 검증하기.</strong>
+  </div>
+
+  <p class="note">KPT는 이번 주 과제에서 한 일을 기준으로 정리했어요. Try는 실제 사용 기록과 케이스 검증을 함께 보는 방향이에요.</p>
+</section>
+
+</body>
+</html>

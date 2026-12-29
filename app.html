@@ -5624,9 +5624,12 @@
         }
 
         ocrTitle.textContent = '날짜를 확인해요';
-        ocrMessage.textContent = ocrCandidates.some((date) => date.ambiguous)
-          ? '형식이 확실하지 않을 수 있어요. 이 날짜가 맞습니까?'
-          : '이 날짜가 맞습니까?';
+        const selectedDate = ocrCandidates[ocrSelected];
+        ocrMessage.textContent = selectedDate && selectedDate.uncertain
+          ? '정확하지 않을 수 있어요. 포장지의 날짜와 꼭 비교해 주세요.'
+          : ocrCandidates.some((date) => date.ambiguous)
+            ? '형식이 확실하지 않을 수 있어요. 이 날짜가 맞습니까?'
+            : '이 날짜가 맞습니까?';
         ocrDate.hidden = ocrCandidates.length === 0;
         ocrDate.textContent = ocrCandidates.length
           ? formatDate(ocrCandidates[ocrSelected].value) + ' (' + ocrCandidates[ocrSelected].value + ')'
@@ -5768,7 +5771,12 @@
           closeCropScreen();
           if (result.ok) {
             ocrCandidates = result.dates;
-            ocrSelected = ocrCandidates.length - 1;
+            const chosenValue = result.chosen && result.chosen.value;
+            const chosenIndex = ocrCandidates.findIndex((date) => date.value === chosenValue);
+            ocrSelected = chosenIndex >= 0 ? chosenIndex : ocrCandidates.length - 1;
+            if (ocrCandidates[ocrSelected]) {
+              ocrCandidates[ocrSelected].uncertain = result.uncertain === true;
+            }
           } else {
             ocrCandidates = [];
             ocrSelected = 0;

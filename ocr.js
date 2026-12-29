@@ -5,17 +5,19 @@
   const OCR_ROOT = new URL('ocr/', BASE).href;
   const MIN_CONFIDENCE = 60;
   const MAX_CANDIDATES = 5;
-  const SEP = '[.\\/\\-–—]';
+  const MIN_YEAR_OFFSET = -5;
+  const MAX_YEAR_OFFSET = 10;
+  const SEP = '(?:\\s*(?:[.\\/\\-–—]|년|월|일)\\s*|\\s+)';
 
   const PATTERNS = [
     { order: 'ymd4', re: new RegExp('(?<!\\d)(\\d{4})' + SEP + '(\\d{1,2})' + SEP + '(\\d{1,2})(?!\\d)', 'g') },
     { order: 'ymd2', re: new RegExp('(?<!\\d)(\\d{2})' + SEP + '(\\d{1,2})' + SEP + '(\\d{1,2})(?!\\d)', 'g') },
     { order: 'dmy4', re: new RegExp('(?<!\\d)(\\d{1,2})' + SEP + '(\\d{1,2})' + SEP + '(\\d{4})(?!\\d)', 'g') },
-    { order: 'dmy2', re: new RegExp('(?<!\\d)(\\d{1,2})' + SEP + '(\\d{1,2})' + SEP + '(\\d{2})(?!\\d)', 'g') }
+    { order: 'dmy2', re: new RegExp('(?<!\\d)(\\d{1,2})' + SEP + '(\\d{1,2})' + SEP + '(\\d{2})(?!\\d)', 'g') },
+    { order: 'ymdplain', re: /(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)/g },
+    { order: 'ymd6', re: /(?<!\d)(\d{2})(\d{2})(\d{2})(?!\d)/g },
+    { order: 'ymd4trail', re: new RegExp('(?<!\\d)(\\d{4})' + SEP + '(\\d{1,2})' + SEP + '(\\d{2})\\d{2}(?!\\d)', 'g') }
   ];
-
-  let workerPromise = null;
-  let workerBroken = false;
 
   function pad2(value) {
     return String(value).padStart(2, '0');
@@ -34,33 +36,66 @@
     return value <= 68 ? 2000 + value : 1900 + value;
   }
 
-  function interpretationsFor(parts) {
+  function isPlausibleYear(year) {
+    const current = new Date().getFullYear();
+    return year >= current + MIN_YEAR_OFFSET && year <= current + MAX_YEAR_OFFSET;
+  }
+
+  function isPlausibleMonth(month) {
+    return month >= 1 && month <= 12;
+  }
+
+  function isPlausibleDay(day) {
+    return day >= 1 && day <= 31;
+  }
+
+  function isoOrNull(year, month, day) {
+    if (!isPlausibleYear(year) || !isPlausibleMonth(month) || !isPlausibleDay(day)) return null;
+    return toIso(year, month, day);
+  }
+
+  function interpretationsFor(parts, order) {
     const a = parts[0];
     const b = parts[1];
     const c = parts[2];
+    const options = [];
 
-    const options = [
-      { year: expandYear(a), month: b, day: c },
-      { year: expandYear(c), month: a, day: b },
-      { year: expandYear(c), month: b, day: a }
-    ];
+    if (order === 'ymd4') {
+      options.push(isoOrNull(a, b, c));
+    } else if (order === 'dmy4') {
+      if (isPlausibleYear(c)) {
+        options.push(isoOrNull(c, b, a));
+      } else if (!isPlausibleYear(a) && isPlausibleMonth(b) && isPlausibleDay(Math.floor(c / 100))) {
+        options.push(isoOrNull(expandYear(a), b, Math.floor(c / 100)));
+      } else {
+        options.push(isoOrNull(c, b, a));
+      }
+    } else if (order === 'ymdplain') {
+      options.push(isoOrNull(a, b, c));
+    } else if (order === 'ymd6') {
+      options.push(isoOrNull(expandYear(a), b, c));
+    } else if (order === 'ymd4trail') {
+      options.push(isoOrNull(a, b, c));
+    } else {
+      options.push(isoOrNull(expandYear(a), b, c));
+      options.push(isoOrNull(expandYear(c), a, b));
+      options.push(isoOrNull(expandYear(c), b, a));
+    }
 
-    return options
-      .filter((option) => option.year >= 1900)
-      .map((option) => toIso(option.year, option.month, option.day))
-      .filter(Boolean);
+    return [...new Set(options.filter(Boolean))].slice(0, 1);
   }
 
   function collectSpans(text) {
     const found = [];
 
-    PATTERNS.forEach(({ re }) => {
+    PATTERNS.forEach(({ re, order }) => {
       re.lastIndex = 0;
       let match = null;
       while ((match = re.exec(text)) !== null) {
         found.push({
           index: match.index,
           end: match.index + match[0].length,
+          order,
           parts: match.slice(1).map(Number)
         });
       }
@@ -80,28 +115,48 @@
     return /^\s*(?:(?:~|∼|–|—|부터|까지)\s*|-\s*|\s-\s)\s*$/.test(gap);
   }
 
-  function rangeMatches(matches, text) {
-    if (matches.length < 2) return matches;
+  function isRangeSpan(text) {
+    const spans = collectSpans(text);
+    if (spans.length < 2) return false;
 
-    const kept = [];
-    matches.forEach((match, index) => {
-      if (index > 0 && isRangeGap(text, matches[index - 1].end, match.index)) {
-        kept.pop();
-      }
-      kept.push(match);
-    });
+    for (let index = 1; index < spans.length; index += 1) {
+      if (isRangeGap(text, spans[index - 1].end, spans[index].index)) return true;
+    }
 
-    return kept;
+    return false;
   }
 
-  function extractDates(text, confidence) {
-    const spans = rangeMatches(collectSpans(text), text);
+  function pickDate(list, counts, text) {
+    if (isRangeSpan(text) && list.length >= 2) {
+      return list[list.length - 1];
+    }
+
+    let best = list[0];
+    list.forEach((date) => {
+      const count = counts.get(date.value) || 0;
+      const bestCount = counts.get(best.value) || 0;
+      if (count > bestCount || (count === bestCount && date.value.localeCompare(best.value) > 0)) {
+        best = date;
+      }
+    });
+
+    return best;
+  }
+
+  function extractDates(text, confidence, counts) {
+    const spans = collectSpans(text);
     const dates = new Map();
+    const counter = counts || new Map();
+    const countedHere = new Set();
 
     spans.forEach((span) => {
-      const values = [...new Set(interpretationsFor(span.parts))];
+      const values = interpretationsFor(span.parts, span.order);
 
       values.forEach((value) => {
+        if (!countedHere.has(value)) {
+          counter.set(value, (counter.get(value) || 0) + 1);
+          countedHere.add(value);
+        }
         if (dates.has(value)) return;
         dates.set(value, {
           value,
@@ -113,18 +168,20 @@
     });
 
     const list = [...dates.values()].sort((a, b) => a.value.localeCompare(b.value));
-    const unambiguous = list.filter((date) => !date.ambiguous);
-    const pool = unambiguous.length ? unambiguous : list;
 
     if (list.length === 0) return { ok: false, reason: 'no-date', text, confidence, dates: [] };
     if (list.length > MAX_CANDIDATES) return { ok: false, reason: 'too-many', text, confidence, dates: list.slice(0, MAX_CANDIDATES) };
+
+    const chosen = pickDate(list, counter, text);
+    const uncertain = (counter.get(chosen.value) || 0) <= 1;
 
     return {
       ok: true,
       text,
       confidence,
       dates: list,
-      chosen: pool[pool.length - 1],
+      chosen,
+      uncertain,
       ambiguous: list.some((date) => date.ambiguous)
     };
   }
@@ -189,8 +246,8 @@
       Math.max(1, Math.min(maxDimension / longSide, minDimension / shortSide))
     );
 
-    const width = Math.max(1, Math.round(source.width * scale));
-    const height = Math.max(1, Math.round(source.height * scale));
+    const width = Math.max(1, Math.round(working.width * scale));
+    const height = Math.max(1, Math.round(working.height * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -270,6 +327,8 @@
     });
   }
 
+  const workerCache = new Map();
+
   function startWorker(languages) {
     return Tesseract.createWorker(languages, 1, {
       workerPath: new URL('ocr/worker.min.js', BASE).href,
@@ -278,41 +337,53 @@
       workerBlobURL: false,
       gzip: false,
       logger: () => {}
-    }).then(async (worker) => {
-      await worker.setParameters({
-        tessedit_pageseg_mode: '6'
-      });
-      return worker;
     });
   }
 
-  function getWorker() {
-    if (workerBroken) {
-      return Promise.reject(new Error('ocr-unavailable'));
-    }
-
-    if (!workerPromise) {
-      workerPromise = startWorker(['eng', 'kor'])
-        .catch(() => startWorker('eng'))
-        .catch((error) => {
-          workerPromise = null;
-          workerBroken = true;
-          throw error;
-        });
-    }
-
-    return workerPromise;
+  function workerKey(languages) {
+    return Array.isArray(languages) ? languages.join('+') : languages;
   }
 
-  async function recognizePass(image, psm, languages) {
-    const data = await Tesseract.recognize(image, languages, {
-      workerPath: new URL('ocr/worker.min.js', BASE).href,
-      corePath: OCR_ROOT,
-      langPath: new URL('ocr/lang/', BASE).href,
-      workerBlobURL: false,
-      gzip: false,
-      tessedit_pageseg_mode: String(psm)
-    });
+  function getWorker(languages) {
+    const key = workerKey(languages);
+    if (!workerCache.has(key)) {
+      workerCache.set(key, startWorker(key).catch((error) => {
+        workerCache.delete(key);
+        throw error;
+      }));
+    }
+
+    return workerCache.get(key);
+  }
+
+  async function disposeWorkers() {
+    const pending = [...workerCache.values()];
+    workerCache.clear();
+
+    await Promise.all(pending.map(async (workerPromise) => {
+      try {
+        const worker = await workerPromise;
+        if (worker && typeof worker.terminate === 'function') await worker.terminate();
+      } catch (error) {
+        // 이미 실패한 워커는 정리할 것이 없습니다.
+      }
+    }));
+  }
+
+  function dropWorker(key) {
+    const workerPromise = workerCache.get(key);
+    workerCache.delete(key);
+    if (!workerPromise) return Promise.resolve();
+
+    return workerPromise.then((worker) => {
+      if (worker && typeof worker.terminate === 'function') return worker.terminate();
+      return null;
+    }).catch(() => null);
+  }
+
+  async function recognizePass(worker, image, psm) {
+    await worker.setParameters({ tessedit_pageseg_mode: String(psm) });
+    const data = await worker.recognize(image);
     return data.data || {};
   }
 
@@ -325,11 +396,16 @@
       return fail('unreadable');
     }
 
+    const passResults = [];
+
+    let imageReady = false;
+
     try {
       const prepared = await prepareImage(file);
       const thresholded = await prepareImage(file, { threshold: 160 });
       const rotated = await prepareImage(file, { rotate: -5 });
       const highRes = await prepareImage(file, { maxDimension: 4000, minDimension: 0 });
+      imageReady = true;
       const passes = [
         { name: 'prepared', image: prepared, psm: 6 },
         { name: 'thresholded', image: thresholded, psm: 6 },
@@ -341,13 +417,22 @@
         { name: 'kor-prepared', image: prepared, psm: 6 }
       ];
       const candidates = new Map();
+      const counts = new Map();
+      const workers = new Map();
       let bestText = '';
       let bestConfidence = -1;
-      const passResults = [];
+      let chosenText = '';
+
+      const workerFor = async (languages) => {
+        const key = workerKey(languages);
+        if (!workers.has(key)) workers.set(key, getWorker(languages));
+        return workers.get(key);
+      };
 
       const collect = (text, confidence) => {
-        const extracted = extractDates(text, confidence);
+        const extracted = extractDates(text, confidence, counts);
         if (!extracted.ok) return;
+        if (isRangeSpan(text)) chosenText = text;
 
         for (const date of extracted.dates) {
           const existing = candidates.get(date.value);
@@ -360,15 +445,22 @@
         }
       };
 
-      for (const pass of passes) {
-        const data = await recognizePass(pass.image, pass.psm, 'eng');
+      const runPass = async (pass, languages) => {
+        const worker = await workerFor(languages);
+        let data;
+        try {
+          data = await recognizePass(worker, pass.image, pass.psm);
+        } catch (error) {
+          await dropWorker(workerKey(languages));
+          throw error;
+        }
         const text = String(data.text || '');
         const confidence = Number(data.confidence || 0);
 
         passResults.push({
           name: pass.name,
           psm: pass.psm,
-          languages: 'eng',
+          languages: workerKey(languages),
           size: pass.image.size,
           type: pass.image.type,
           textLength: text.length,
@@ -382,45 +474,29 @@
         }
 
         collect(text, confidence);
+      };
+
+      for (const pass of passes) {
+        await runPass(pass, 'eng');
       }
 
       if (candidates.size === 0) {
         for (const pass of korPasses) {
-          const data = await recognizePass(pass.image, pass.psm, 'kor');
-          const text = String(data.text || '');
-          const confidence = Number(data.confidence || 0);
-
-          passResults.push({
-            name: pass.name,
-            psm: pass.psm,
-            languages: 'kor',
-            size: pass.image.size,
-            type: pass.image.type,
-            textLength: text.length,
-            confidence,
-            text: text.slice(0, 200)
-          });
-
-          if (text.length > bestText.length) {
-            bestText = text;
-            bestConfidence = confidence;
-          }
-
-          collect(text, confidence);
+          await runPass(pass, 'kor');
         }
       }
 
       if (candidates.size > 0) {
         const list = [...candidates.values()].sort((a, b) => a.value.localeCompare(b.value));
-        const unambiguous = list.filter((date) => !date.ambiguous);
-        const pool = unambiguous.length ? unambiguous : list;
+        const chosen = pickDate(list, counts, chosenText || bestText);
         return {
           ok: true,
           text: bestText,
           confidence: bestConfidence,
           passes: passResults,
           dates: list,
-          chosen: pool[pool.length - 1],
+          chosen,
+          uncertain: (counts.get(chosen.value) || 0) <= 1,
           ambiguous: list.some((date) => date.ambiguous)
         };
       }
@@ -432,9 +508,14 @@
       }
       return fail('empty', '', 0, passResults);
     } catch (error) {
-      workerPromise = null;
-      workerBroken = true;
-      return fail('unreadable', error && error.message ? String(error.message) : '', 0, passResults);
+      if (!imageReady) {
+        console.error('FridgeOcr: 이미지를 준비하지 못했습니다.', error);
+        return fail('unreadable', '', 0, []);
+      }
+
+      await disposeWorkers();
+      console.error('FridgeOcr.recognize 실패', error);
+      return fail('ocr-error', '', 0, passResults);
     }
   }
 
@@ -443,7 +524,7 @@
     extractDates,
     cropToFile,
     get _workerPromise() {
-      return workerPromise;
+      return workerCache.get('eng') || null;
     }
   };
 })();
