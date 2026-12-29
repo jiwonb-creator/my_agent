@@ -1916,6 +1916,35 @@
       color: var(--red);
     }
 
+    .photo-chooser {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .photo-chooser .secondary {
+      flex: 1 1 140px;
+    }
+
+    .photo-chooser .photo-cancel {
+      flex: 0 1 auto;
+    }
+
+    .photo-chooser.is-over-modal {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      z-index: 200;
+      margin: 0;
+      padding: 12px;
+      border: 1.5px solid var(--line);
+      border-radius: 14px;
+      background: #ffffff;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+      transform: translate(-50%, -50%);
+    }
+
     .ocr-modal {
       position: fixed;
       inset: 0;
@@ -2544,8 +2573,14 @@
               <span class="photo-label" id="photo-label">소비기한 사진</span>
               <div class="photo-row">
                 <button class="secondary" id="photo-button" type="button" aria-describedby="photo-hint">사진으로 인식</button>
-                <input id="photo-input" type="file" accept="image/*" hidden>
               </div>
+              <div class="photo-chooser" id="photo-chooser" role="group" aria-label="사진 선택" hidden>
+                <button class="secondary" id="photo-camera" type="button">카메라로 찍기</button>
+                <button class="secondary" id="photo-album" type="button">사진첩에서 고르기</button>
+                <button class="secondary photo-cancel" id="photo-cancel" type="button">취소</button>
+              </div>
+              <input id="photo-input" type="file" accept="image/*" hidden>
+              <input id="photo-capture-input" type="file" accept="image/*" capture="environment" hidden>
               <p class="hint" id="photo-hint">소비기한의 사진을 인식시켜주세요.</p>
               <p class="photo-status" id="photo-status" role="status" aria-live="polite" hidden></p>
             </div>
@@ -3530,6 +3565,11 @@
       const storageInput = document.getElementById('storage');
       const photoButton = document.getElementById('photo-button');
       const photoInput = document.getElementById('photo-input');
+      const photoCaptureInput = document.getElementById('photo-capture-input');
+      const photoChooser = document.getElementById('photo-chooser');
+      const photoCamera = document.getElementById('photo-camera');
+      const photoAlbum = document.getElementById('photo-album');
+      const photoCancel = document.getElementById('photo-cancel');
       const photoStatus = document.getElementById('photo-status');
       const ocrModal = document.getElementById('ocr-modal');
       const ocrTitle = document.getElementById('ocr-title');
@@ -5532,13 +5572,58 @@
         field.addEventListener('change', clearFormFeedback);
       });
 
-      photoButton.addEventListener('click', () => photoInput.click());
+      function openPhotoChooser(fromModal) {
+        photoChooser.classList.toggle('is-over-modal', Boolean(fromModal));
+        photoChooser.hidden = false;
+        photoCamera.focus();
+      }
+
+      function closePhotoChooser() {
+        photoChooser.hidden = true;
+        photoChooser.classList.remove('is-over-modal');
+      }
+
+      photoButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        openPhotoChooser(false);
+      });
+
+      photoCamera.addEventListener('click', () => {
+        closePhotoChooser();
+        photoCaptureInput.click();
+      });
+
+      photoAlbum.addEventListener('click', () => {
+        closePhotoChooser();
+        photoInput.click();
+      });
+
+      photoCancel.addEventListener('click', closePhotoChooser);
+
       photoInput.addEventListener('change', () => {
         const file = photoInput.files && photoInput.files[0];
         photoInput.value = '';
         if (file) handlePhotoFile(file);
       });
-      ocrRescan.addEventListener('click', () => photoInput.click());
+
+      photoCaptureInput.addEventListener('change', () => {
+        const file = photoCaptureInput.files && photoCaptureInput.files[0];
+        photoCaptureInput.value = '';
+        if (file) handlePhotoFile(file);
+      });
+
+      document.addEventListener('click', (event) => {
+        if (photoChooser.hidden) return;
+        if (event.target.closest && event.target.closest('#ocr-modal')) return;
+        if (photoChooser.contains(event.target) || event.target === photoButton) return;
+        closePhotoChooser();
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !photoChooser.hidden) closePhotoChooser();
+      });
+
+      ocrRescan.addEventListener('click', () => openPhotoChooser(true));
       ocrEdit.addEventListener('click', editOcrDate);
       ocrConfirm.addEventListener('click', commitOcrDate);
 
