@@ -202,6 +202,50 @@
     });
   }
 
+  async function cropToFile(file, sourceRect) {
+    const bitmap = await loadBitmap(file);
+    const sx = Math.min(Math.max(0, Math.round(sourceRect.left)), bitmap.width);
+    const sy = Math.min(Math.max(0, Math.round(sourceRect.top)), bitmap.height);
+    const sw = Math.min(Math.max(1, Math.round(sourceRect.width)), bitmap.width - sx);
+    const sh = Math.min(Math.max(1, Math.round(sourceRect.height)), bitmap.height - sy);
+    const canvas = document.createElement('canvas');
+    canvas.width = sw;
+    canvas.height = sh;
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh);
+    if (typeof bitmap.close === 'function') bitmap.close();
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('crop-encode'));
+      }, 'image/jpeg', 0.92);
+    });
+  }
+
+  async function loadBitmap(file) {
+    try {
+      if (typeof createImageBitmap === 'function') {
+        return await createImageBitmap(file, { imageOrientation: 'from-image' });
+      }
+    } catch (error) {
+      // 파일 로더로 넘어감
+    }
+
+    return await new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(image);
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('image-load'));
+      };
+      image.src = url;
+    });
+  }
+
   function getWorker() {
     if (workerBroken) {
       return Promise.reject(new Error('ocr-unavailable'));
@@ -265,6 +309,7 @@
   window.FridgeOcr = {
     recognize,
     extractDates,
+    cropToFile,
     get _workerPromise() {
       return workerPromise;
     }

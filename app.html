@@ -1945,6 +1945,127 @@
       transform: translate(-50%, -50%);
     }
 
+    .crop-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(20, 24, 21, 0.72);
+    }
+
+    .crop-card {
+      width: min(920px, 100%);
+      max-height: calc(100vh - 36px);
+      overflow: auto;
+      padding: 20px;
+      border: 2px solid var(--line);
+      border-radius: 18px;
+      background: #ffffff;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+    }
+
+    .crop-card h2 {
+      margin: 0 0 6px;
+      font-size: 20px;
+    }
+
+    .crop-card > p {
+      margin: 0 0 12px;
+      font-size: 14px;
+    }
+
+    .crop-stage {
+      display: flex;
+      justify-content: center;
+      padding: 12px;
+      background: #111111;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .crop-frame {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      line-height: 0;
+    }
+
+    .crop-frame img {
+      display: block;
+      max-width: min(860px, 80vw);
+      max-height: 60vh;
+      width: auto;
+      height: auto;
+    }
+
+    .crop-box {
+      position: absolute;
+      min-width: 24px;
+      min-height: 24px;
+      border: 2px solid #ffffff;
+      background: rgba(255, 255, 255, 0.15);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+      cursor: move;
+      touch-action: none;
+    }
+
+    .crop-handle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border: 1px solid #333333;
+      border-radius: 2px;
+      background: #ffffff;
+    }
+
+    .crop-handle.nw {
+      top: -7px;
+      left: -7px;
+      cursor: nwse-resize;
+    }
+
+    .crop-handle.ne {
+      top: -7px;
+      right: -7px;
+      cursor: nesw-resize;
+    }
+
+    .crop-handle.sw {
+      bottom: -7px;
+      left: -7px;
+      cursor: nwse-resize;
+    }
+
+    .crop-handle.se {
+      right: -7px;
+      bottom: -7px;
+      cursor: nesw-resize;
+    }
+
+    .crop-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .crop-actions button {
+      flex: 1 1 140px;
+    }
+
+    .crop-actions .primary {
+      flex: 1 1 100%;
+    }
+
+    .crop-status {
+      margin: 10px 0 0;
+      min-height: 1.4em;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
     .ocr-modal {
       position: fixed;
       inset: 0;
@@ -2762,6 +2883,30 @@
     </div>
   </div>
 
+  <div class="crop-modal" id="crop-modal" hidden role="dialog" aria-modal="true" aria-labelledby="crop-title">
+    <div class="crop-card">
+      <h2 id="crop-title">날짜 부분을 선택해 주세요</h2>
+      <p>사진에서 날짜가 보이는 부분을 드래그해 선택하거나, 모서리를 늘려 조정해요.</p>
+      <div class="crop-stage">
+        <div class="crop-frame" id="crop-frame">
+          <img id="crop-image" alt="선택한 사진">
+          <div class="crop-box" id="crop-box">
+            <span class="crop-handle nw" data-handle="nw"></span>
+            <span class="crop-handle ne" data-handle="ne"></span>
+            <span class="crop-handle sw" data-handle="sw"></span>
+            <span class="crop-handle se" data-handle="se"></span>
+          </div>
+        </div>
+      </div>
+      <div class="crop-actions">
+        <button class="secondary" id="crop-reset" type="button">전체 이미지</button>
+        <button class="secondary" id="crop-cancel" type="button">취소</button>
+        <button class="primary" id="crop-recognize" type="button">이 부분으로 인식</button>
+      </div>
+      <p class="crop-status" id="crop-status" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
   <div class="ocr-modal" id="plan-modal" hidden role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
     <div class="ocr-card plan-modal-card">
       <h2 id="plan-modal-title">식단 정하기</h2>
@@ -3571,6 +3716,14 @@
       const photoAlbum = document.getElementById('photo-album');
       const photoCancel = document.getElementById('photo-cancel');
       const photoStatus = document.getElementById('photo-status');
+      const cropModal = document.getElementById('crop-modal');
+      const cropImage = document.getElementById('crop-image');
+      const cropFrame = document.getElementById('crop-frame');
+      const cropBox = document.getElementById('crop-box');
+      const cropReset = document.getElementById('crop-reset');
+      const cropCancel = document.getElementById('crop-cancel');
+      const cropRecognize = document.getElementById('crop-recognize');
+      const cropStatus = document.getElementById('crop-status');
       const ocrModal = document.getElementById('ocr-modal');
       const ocrTitle = document.getElementById('ocr-title');
       const ocrMessage = document.getElementById('ocr-message');
@@ -3637,6 +3790,10 @@
       let ocrBusy = false;
       let ocrCandidates = [];
       let ocrSelected = 0;
+      let cropFile = null;
+      let cropObjectUrl = null;
+      let cropBusy = false;
+      let cropDrag = null;
 
       const MEAL_PLAN_KEY = 'fridge-meal-plans-v1';
       const MEALS = ['breakfast', 'lunch', 'dinner'];
@@ -5467,14 +5624,108 @@
         expiryInput.focus();
       }
 
-      async function handlePhotoFile(file) {
-        if (ocrBusy) return;
-        ocrBusy = true;
-        photoButton.disabled = true;
-        setPhotoStatus('날짜를 읽고 있어요...', 'busy');
+      function getCropRectPx() {
+        const frameRect = cropFrame.getBoundingClientRect();
+        const boxRect = cropBox.getBoundingClientRect();
+        return {
+          left: boxRect.left - frameRect.left,
+          top: boxRect.top - frameRect.top,
+          width: boxRect.width,
+          height: boxRect.height
+        };
+      }
+
+      function clampCropRect(rect) {
+        const maxWidth = Math.max(24, cropFrame.clientWidth);
+        const maxHeight = Math.max(24, cropFrame.clientHeight);
+        const left = Math.min(Math.max(0, rect.left), maxWidth - 24);
+        const top = Math.min(Math.max(0, rect.top), maxHeight - 24);
+        return {
+          left,
+          top,
+          width: Math.max(24, Math.min(rect.width, maxWidth - left)),
+          height: Math.max(24, Math.min(rect.height, maxHeight - top))
+        };
+      }
+
+      function startCropDrag(event, mode) {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        cropDrag = {
+          mode,
+          startX: event.clientX,
+          startY: event.clientY,
+          start: getCropRectPx()
+        };
+        event.preventDefault();
+      }
+
+      function endCropDrag() {
+        cropDrag = null;
+      }
+
+      function openCropScreen(file) {
+        closeOcrModal();
+        closePhotoChooser();
+        if (cropObjectUrl) URL.revokeObjectURL(cropObjectUrl);
+        cropFile = file;
+        cropObjectUrl = URL.createObjectURL(file);
+        cropStatus.textContent = '';
+        cropModal.hidden = false;
+        setFormLocked(true);
+        cropImage.onload = () => {
+          cropBox.style.left = '0px';
+          cropBox.style.top = '0px';
+          cropBox.style.width = cropFrame.clientWidth + 'px';
+          cropBox.style.height = cropFrame.clientHeight + 'px';
+        };
+        cropImage.onerror = () => {
+          cropStatus.textContent = '사진을 열지 못했어요. 다른 사진을 선택해 주세요.';
+        };
+        cropImage.src = cropObjectUrl;
+      }
+
+      function closeCropScreen() {
+        cropModal.hidden = true;
+        cropImage.removeAttribute('src');
+        if (cropObjectUrl) URL.revokeObjectURL(cropObjectUrl);
+        cropObjectUrl = null;
+        cropFile = null;
+        cropBusy = false;
+        cropDrag = null;
+        cropRecognize.disabled = false;
+        cropReset.disabled = false;
+        cropCancel.disabled = false;
+        setFormLocked(false);
+      }
+
+      async function recognizeCropped() {
+        if (cropBusy || !cropFile) return;
+        const rect = getCropRectPx();
+        if (rect.width < 24 || rect.height < 24) {
+          cropStatus.textContent = '날짜 부분을 조금 더 크게 선택해 주세요.';
+          return;
+        }
+
+        cropBusy = true;
+        cropRecognize.disabled = true;
+        cropReset.disabled = true;
+        cropCancel.disabled = true;
+        cropStatus.textContent = '선택한 부분을 읽고 있어요...';
 
         try {
-          const result = await window.FridgeOcr.recognize(file);
+          const frameRect = cropFrame.getBoundingClientRect();
+          const boxRect = cropBox.getBoundingClientRect();
+          const scaleX = cropImage.naturalWidth / frameRect.width;
+          const scaleY = cropImage.naturalHeight / frameRect.height;
+          const sourceRect = {
+            left: (boxRect.left - frameRect.left) * scaleX,
+            top: (boxRect.top - frameRect.top) * scaleY,
+            width: boxRect.width * scaleX,
+            height: boxRect.height * scaleY
+          };
+          const cropped = await window.FridgeOcr.cropToFile(cropFile, sourceRect);
+          const result = await window.FridgeOcr.recognize(cropped);
+          closeCropScreen();
           if (result.ok) {
             ocrCandidates = result.dates;
             ocrSelected = ocrCandidates.length - 1;
@@ -5484,15 +5735,58 @@
           }
           openOcrModal(!result.ok);
         } catch (error) {
-          ocrCandidates = [];
-          ocrSelected = 0;
+          closeCropScreen();
           openOcrModal(true);
         } finally {
-          ocrBusy = false;
-          photoButton.disabled = false;
-          setPhotoStatus('', null);
+          cropBusy = false;
+          cropRecognize.disabled = false;
+          cropReset.disabled = false;
+          cropCancel.disabled = false;
         }
       }
+
+      cropBox.addEventListener('pointerdown', (event) => startCropDrag(event, 'move'));
+      document.querySelectorAll('.crop-handle').forEach((handle) => {
+        handle.addEventListener('pointerdown', (event) => {
+          event.stopPropagation();
+          startCropDrag(event, handle.dataset.handle);
+        });
+      });
+      document.addEventListener('pointermove', (event) => {
+        if (!cropDrag) return;
+        const dx = event.clientX - cropDrag.startX;
+        const dy = event.clientY - cropDrag.startY;
+        let { left, top, width, height } = cropDrag.start;
+
+        if (cropDrag.mode === 'move') {
+          left += dx;
+          top += dy;
+        } else {
+          if (cropDrag.mode.includes('n')) top += dy;
+          if (cropDrag.mode.includes('s')) height += dy;
+          if (cropDrag.mode.includes('w')) left += dx;
+          if (cropDrag.mode.includes('e')) width += dx;
+          if (cropDrag.mode.includes('w')) width -= dx;
+          if (cropDrag.mode.includes('n')) height -= dy;
+        }
+
+        const next = clampCropRect({ left, top, width, height });
+        cropBox.style.left = next.left + 'px';
+        cropBox.style.top = next.top + 'px';
+        cropBox.style.width = next.width + 'px';
+        cropBox.style.height = next.height + 'px';
+      });
+      document.addEventListener('pointerup', endCropDrag);
+      document.addEventListener('pointercancel', endCropDrag);
+
+      cropReset.addEventListener('click', () => {
+        cropBox.style.left = '0px';
+        cropBox.style.top = '0px';
+        cropBox.style.width = cropFrame.clientWidth + 'px';
+        cropBox.style.height = cropFrame.clientHeight + 'px';
+      });
+      cropCancel.addEventListener('click', closeCropScreen);
+      cropRecognize.addEventListener('click', recognizeCropped);
 
       form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -5603,13 +5897,13 @@
       photoInput.addEventListener('change', () => {
         const file = photoInput.files && photoInput.files[0];
         photoInput.value = '';
-        if (file) handlePhotoFile(file);
+        if (file) openCropScreen(file);
       });
 
       photoCaptureInput.addEventListener('change', () => {
         const file = photoCaptureInput.files && photoCaptureInput.files[0];
         photoCaptureInput.value = '';
-        if (file) handlePhotoFile(file);
+        if (file) openCropScreen(file);
       });
 
       document.addEventListener('click', (event) => {
