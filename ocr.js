@@ -270,36 +270,42 @@
     });
   }
 
+  function startWorker(languages) {
+    return Tesseract.createWorker(languages, 1, {
+      workerPath: new URL('ocr/worker.min.js', BASE).href,
+      corePath: OCR_ROOT,
+      langPath: new URL('ocr/lang/', BASE).href,
+      workerBlobURL: false,
+      gzip: false,
+      logger: () => {}
+    }).then(async (worker) => {
+      await worker.setParameters({
+        tessedit_pageseg_mode: '6'
+      });
+      return worker;
+    });
+  }
+
   function getWorker() {
     if (workerBroken) {
       return Promise.reject(new Error('ocr-unavailable'));
     }
 
     if (!workerPromise) {
-      workerPromise = Tesseract.createWorker('eng', 1, {
-        workerPath: new URL('ocr/worker.min.js', BASE).href,
-        corePath: OCR_ROOT,
-        langPath: new URL('ocr/lang/', BASE).href,
-        workerBlobURL: false,
-        gzip: false,
-        logger: () => {}
-}).then(async (worker) => {
-        await worker.setParameters({
-          tessedit_pageseg_mode: '6'
+      workerPromise = startWorker(['eng', 'kor'])
+        .catch(() => startWorker('eng'))
+        .catch((error) => {
+          workerPromise = null;
+          workerBroken = true;
+          throw error;
         });
-        return worker;
-      }).catch((error) => {
-        workerPromise = null;
-        workerBroken = true;
-        throw error;
-      });
     }
 
     return workerPromise;
   }
 
-  async function recognizePass(image, psm) {
-    const data = await Tesseract.recognize(image, 'eng', {
+  async function recognizePass(image, psm, languages) {
+    const data = await Tesseract.recognize(image, languages, {
       workerPath: new URL('ocr/worker.min.js', BASE).href,
       corePath: OCR_ROOT,
       langPath: new URL('ocr/lang/', BASE).href,
@@ -331,19 +337,38 @@
         { name: 'high-res', image: highRes, psm: 3 },
         { name: 'original', image: file, psm: 11 }
       ];
+      const korPasses = [
+        { name: 'kor-prepared', image: prepared, psm: 6 }
+      ];
       const candidates = new Map();
       let bestText = '';
       let bestConfidence = -1;
       const passResults = [];
 
+      const collect = (text, confidence) => {
+        const extracted = extractDates(text, confidence);
+        if (!extracted.ok) return;
+
+        for (const date of extracted.dates) {
+          const existing = candidates.get(date.value);
+          if (existing) {
+            existing.confidence = Math.max(existing.confidence, confidence);
+            existing.ambiguous = existing.ambiguous && date.ambiguous;
+          } else {
+            candidates.set(date.value, Object.assign({}, date, { confidence: Math.max(confidence, date.confidence || 0) }));
+          }
+        }
+      };
+
       for (const pass of passes) {
-        const data = await recognizePass(pass.image, pass.psm);
+        const data = await recognizePass(pass.image, pass.psm, 'eng');
         const text = String(data.text || '');
         const confidence = Number(data.confidence || 0);
 
         passResults.push({
           name: pass.name,
           psm: pass.psm,
+          languages: 'eng',
           size: pass.image.size,
           type: pass.image.type,
           textLength: text.length,
@@ -356,17 +381,32 @@
           bestConfidence = confidence;
         }
 
-        const extracted = extractDates(text, confidence);
-        if (!extracted.ok) continue;
+        collect(text, confidence);
+      }
 
-        for (const date of extracted.dates) {
-          const existing = candidates.get(date.value);
-          if (existing) {
-            existing.confidence = Math.max(existing.confidence, confidence);
-            existing.ambiguous = existing.ambiguous && date.ambiguous;
-          } else {
-            candidates.set(date.value, Object.assign({}, date, { confidence: Math.max(confidence, date.confidence || 0) }));
+      if (candidates.size === 0) {
+        for (const pass of korPasses) {
+          const data = await recognizePass(pass.image, pass.psm, 'kor');
+          const text = String(data.text || '');
+          const confidence = Number(data.confidence || 0);
+
+          passResults.push({
+            name: pass.name,
+            psm: pass.psm,
+            languages: 'kor',
+            size: pass.image.size,
+            type: pass.image.type,
+            textLength: text.length,
+            confidence,
+            text: text.slice(0, 200)
+          });
+
+          if (text.length > bestText.length) {
+            bestText = text;
+            bestConfidence = confidence;
           }
+
+          collect(text, confidence);
         }
       }
 
