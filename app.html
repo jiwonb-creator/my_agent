@@ -2577,7 +2577,35 @@
       flex: 1 1 120px;
     }
 
-    </style>
+  
+    /* 빠른 입력 · 수정 · 확인 필요 */
+    .quick-add { margin-bottom: 14px; }
+    .quick-label { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+    .quick-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .quick-list button,
+    .quick-days button {
+      min-height: 44px;
+      padding: 8px 14px;
+      border: 1px solid #b9cfc6;
+      border-radius: 10px;
+      background: #f1f6f3;
+      color: #245447;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .quick-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    .quick-days span { width: 100%; font-size: 13px; color: #555; }
+    .quick-days button { flex: 1 1 0; padding: 8px 4px; font-size: 14px; white-space: nowrap; }
+    .expiry-note { margin: 8px 0 0; font-size: 13px; color: #8a5a00; }
+    .ingredient-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: #555; }
+    .text-button { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: #245447; font-weight: 700; text-decoration: underline; cursor: pointer; }
+    #add-title { scroll-margin-top: 16px; }
+    .form-cancel { width: 100%; margin-top: 8px; }
+    .broken-group { border-color: #b3261e; }
+    .quick-list button:focus-visible,
+    .quick-days button:focus-visible,
+    .text-button:focus-visible { outline: 3px solid #2f6f5e; outline-offset: 2px; }
+  </style>
 </head>
 <body>
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
@@ -2660,10 +2688,19 @@
         <div data-panel="stock">
           <section class="card" aria-labelledby="add-title">
         <h2 id="add-title">품목 추가</h2>
+        <div class="quick-add" id="quick-add" hidden>
+          <p class="quick-label" id="quick-label">자주 사는 품목</p>
+          <div class="quick-list" id="quick-list" role="group" aria-labelledby="quick-label"></div>
+        </div>
         <form id="item-form" novalidate>
           <div class="field">
             <label for="name">품목 이름</label>
             <input id="name" name="name" type="text" maxlength="40" placeholder="예: 두부" autocomplete="off" required aria-describedby="form-hint">
+            <div class="ingredient-line">
+              <span id="ingredient-text">레시피 재료: 없음</span>
+              <button class="text-button" id="ingredient-change" type="button" aria-expanded="false" aria-controls="ingredient">바꾸기</button>
+            </div>
+            <select id="ingredient" aria-label="레시피에서 어떤 재료로 쓸지 고르기" hidden></select>
           </div>
 
           <div class="row">
@@ -2688,6 +2725,14 @@
             <div class="field">
               <label for="expiry">소비기한</label>
               <input id="expiry" name="expiry" type="date" required aria-describedby="form-hint">
+              <div class="quick-days" role="group" aria-label="날짜가 없을 때 예상 기간 고르기">
+                <span>날짜가 없으면</span>
+                <button type="button" data-days="3">3일</button>
+                <button type="button" data-days="7">1주</button>
+                <button type="button" data-days="14">2주</button>
+                <button type="button" data-days="30">한 달</button>
+              </div>
+              <p class="expiry-note" id="expiry-note" role="status" aria-live="polite" hidden></p>
             </div>
 
             <div class="field photo-field">
@@ -2716,12 +2761,22 @@
             </div>
           </div>
 
-          <button class="primary" type="submit">품목 추가</button>
+          <button class="primary" id="form-submit" type="submit">품목 추가</button>
+          <button class="secondary form-cancel" id="form-cancel" type="button" hidden>수정 취소</button>
           <p class="hint" id="form-hint" role="status" aria-live="polite"></p>
         </form>
       </section>
 
       <div class="section">
+        <section class="group broken-group" id="broken-group" aria-labelledby="broken-title" hidden>
+          <div class="group-head">
+            <h2 id="broken-title">확인 필요</h2>
+            <span class="count" id="broken-count">0</span>
+          </div>
+          <p class="hint">날짜나 수량이 잘못 저장된 품목이에요. 고치면 목록으로 돌아가요.</p>
+          <div id="broken-list"></div>
+        </section>
+
         <section class="group" aria-labelledby="eat-title">
           <div class="group-head">
             <h2 id="eat-title">
@@ -2758,7 +2813,7 @@
           <div id="buy-list"></div>
           <p class="empty" id="buy-empty">
             <span class="empty-icon" aria-hidden="true"><svg><use href="#i-basket"/></svg></span>
-            <span>개·모가 1개인 남은 품목이 없어요.</span>
+            <span>다 쓴 품목이 여기에 모여요.</span>
           </p>
         </section>
 
@@ -2923,8 +2978,20 @@
     </div>
   </div>
 
+  <script type="importmap">
+    {
+      "imports": {
+        "@paddleocr/paddleocr-js": "./ocr-paddle/vendor/paddleocr-js/dist/index.js",
+        "js-yaml": "./ocr-paddle/vendor/js-yaml/dist/js-yaml.js",
+        "clipper-lib": "./ocr-paddle/vendor/shims/clipper.js",
+        "@techstark/opencv-js": "./ocr-paddle/vendor/shims/opencv.js",
+        "onnxruntime-web": "./ocr-paddle/vendor/onnxruntime-web/ort.wasm.min.js"
+      }
+    }
+  </script>
   <script src="ocr/tesseract.min.js"></script>
   <script src="ocr.js"></script>
+  <script src="ocr-paddle.js"></script>
   <script>
     (() => {
       'use strict';
@@ -2932,6 +2999,10 @@
       const STORAGE_KEY = 'fridge-items-v1';
       const FAVORITES_KEY = 'fridge-recipe-favorites-v1';
       const GROUP_KEY = 'fridge-groups-v1';
+      const SHOPPING_KEY = 'fridge-shopping-v1';
+      const HISTORY_KEY = 'fridge-item-history-v1';
+      const DAMAGED_KEY = 'fridge-items-damaged-v1';
+      const BEFORE_UPDATE_KEY = 'fridge-items-before-v32';
 
       const UNIT_RULES = {
         g: { dimension: 'mass', factor: 1 },
@@ -3702,6 +3773,88 @@
         recipe.servings = Number(recipe.servings) || 1;
       });
 
+      // ----- 재료 판별: 품목 이름에 재료 이름이 들어 있다고 재료로 보지 않는다. -----
+      const INGREDIENT_NAMES = Array.from(new Set(RECIPES.flatMap((recipe) => recipe.ingredients
+        .filter((ingredient) => !ingredient.staple)
+        .map((ingredient) => canonicalName(ingredient.name))))).sort((a, b) => a.localeCompare(b, 'ko'));
+
+      const INGREDIENT_ALIASES = {
+        '계란': '달걀', '유정란': '달걀', '파': '대파', '삼겹살': '돼지고기', '목살': '돼지고기', '앞다리살': '돼지고기',
+        '뒷다리살': '돼지고기', '제육용고기': '돼지고기', '불고기감': '불고기용 고기', '불고기용소고기': '불고기용 고기',
+        '소고기불고기용': '불고기용 고기', '참치캔': '참치', '캔참치': '참치', '참치통조림': '참치', '파스타면': '스파게티',
+        '스파게티면': '스파게티', '칼국수면': '칼국수', '우동면': '우동', '국수': '소면', '귀리': '오트밀',
+        '쌀밥': '밥', '현미밥': '밥', '잡곡밥': '밥', '흰밥': '밥', '찬밥': '밥', '공깃밥': '밥', '즉석밥': '밥', '햇반': '밥',
+        '닭안심': '닭가슴살', '닭정육': '닭다리살', '묵은지': '김치'
+      };
+      // 이름 끝이 재료와 같으면 재료로 본다(예: 방울토마토, 부침두부). 아래는 끝이 같아도 다른 음식인 경우.
+      const EXACT_ONLY = new Set(['밥', '우동', '칼국수', '스파게티', '소면']);
+      const NOT_INGREDIENT = /(딸기|초코|초콜릿|바나나|커피|메론|멜론)\s*우유$|돼지감자$|웨지감자$|연두부$|스크램블/;
+      const NAME_NOTES = /^(부침용|찌개용|국거리용?|구이용|볶음용|조림용|샐러드용|수육용|슬라이스|다진것|손질|냉동|냉장|국산|유기농|무농약|친환경|특란|대란|왕란|캔|통조림|한단|한망|한모|한판|[\d.]+(개|모|구|팩|봉|봉지|단|망|판|입|인분|g|kg|ml|l)?)$/i;
+
+      function inferIngredient(name) {
+        const words = String(name || '').replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean);
+        const core = words.filter((word) => !NAME_NOTES.test(word));
+        const target = (core.length ? core : words).join('');
+        if (!target || NOT_INGREDIENT.test(target)) return '';
+        if (INGREDIENT_ALIASES[target]) return INGREDIENT_ALIASES[target];
+        const compact = (value) => value.replace(/\s+/g, '');
+        const exact = INGREDIENT_NAMES.find((entry) => compact(entry) === target);
+        if (exact) return exact;
+        const pairs = INGREDIENT_NAMES.map((entry) => [compact(entry), entry])
+          .concat(['계란', '삼겹살', '목살'].map((alias) => [alias, INGREDIENT_ALIASES[alias]]))
+          .filter((pair) => !EXACT_ONLY.has(pair[1]))
+          .sort((a, b) => b[0].length - a[0].length);
+        const tail = pairs.find((pair) => target.endsWith(pair[0]));
+        return tail ? tail[1] : '';
+      }
+
+      function itemIngredient(item) {
+        return typeof item.ingredient === 'string' ? item.ingredient : inferIngredient(item.name);
+      }
+
+      function itemToBase(item) {
+        return toBase(item.amount, item.unit, itemIngredient(item) || item.name);
+      }
+
+      // ----- 날짜가 안 적힌 신선식품의 예상 기간(일). 공개된 보관 기준에서 짧은 쪽을 골랐다. -----
+      // 우유·두부·달걀처럼 포장에 날짜가 있는 품목은 일부러 넣지 않는다.
+      const SHELF_LIFE = [
+        { names: ['다짐육', '다진고기', '다진돼지고기', '다진소고기'], days: { 냉장: 1, 냉동: 90 } },
+        { names: ['닭고기', '닭가슴살', '닭다리살', '닭다리', '닭안심', '생닭', '닭'], days: { 냉장: 1, 냉동: 180 } },
+        { names: ['돼지고기', '소고기', '삼겹살', '목살', '앞다리살', '등심', '안심', '불고기감', '국거리'], days: { 냉장: 3, 냉동: 120 } },
+        { names: ['고등어', '연어', '갈치', '생선', '오징어', '새우', '조개', '바지락'], days: { 냉장: 1, 냉동: 60 } },
+        { names: ['깐마늘', '다진마늘'], days: { 냉장: 7 } },
+        { names: ['마늘'], days: { 실온: 30 } },
+        { names: ['양파'], days: { 실온: 30, 냉장: 7 } },
+        { names: ['감자'], days: { 실온: 30 } },
+        { names: ['고구마'], days: { 실온: 14 } },
+        { names: ['바나나'], days: { 실온: 3 } },
+        { names: ['토마토'], days: { 냉장: 3, 실온: 3 } },
+        { names: ['당근', '무', '배추', '양배추', '알배추'], days: { 냉장: 10 } },
+        { names: ['상추', '깻잎', '양상추', '대파', '쪽파', '파'], days: { 냉장: 5 } },
+        { names: ['시금치', '버섯', '부추'], days: { 냉장: 3 } },
+        { names: ['콩나물', '숙주'], days: { 냉장: 2 } },
+        { names: ['오이', '애호박', '브로콜리', '파프리카', '피망', '가지', '고추'], days: { 냉장: 4 } },
+        { names: ['사과'], days: { 냉장: 14 } },
+        { names: ['귤', '오렌지', '레몬'], days: { 냉장: 10 } },
+        { names: ['딸기', '블루베리'], days: { 냉장: 2 } },
+        { names: ['밥', '찬밥', '남은밥'], exact: true, days: { 냉장: 2, 냉동: 30 } }
+      ];
+
+      // 말리거나 얼리거나 조리한 것은 신선식품과 기간이 달라 예상하지 않는다.
+      const PROCESSED_FOOD = /^(건|말린|마른|냉동|훈제|양념|구운|튀긴|볶은|삶은|절인|즉석)|통조림|캔|장아찌|절임/;
+
+      function findShelfLife(name) {
+        const target = String(name || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, '');
+        if (!target || PROCESSED_FOOD.test(target)) return null;
+        let best = null;
+        SHELF_LIFE.forEach((entry) => entry.names.forEach((key) => {
+          const hit = target === key || (!entry.exact && key.length >= 2 && target.endsWith(key));
+          if (hit && (!best || key.length > best.key.length)) best = { key, days: entry.days };
+        }));
+        return best;
+      }
+
       const form = document.getElementById('item-form');
       const nameInput = document.getElementById('name');
       const amountInput = document.getElementById('amount');
@@ -3778,7 +3931,14 @@
       const weekToday = document.getElementById('weekToday');
       const weekNext = document.getElementById('weekNext');
 
+      let brokenItems = [];
       let items = loadItems();
+      let shopping = loadList(SHOPPING_KEY);
+      let history = loadList(HISTORY_KEY);
+      let editingId = null;
+      let expiryEstimated = false;
+      let storageTouched = false;
+      if (localStorageMissing(HISTORY_KEY)) items.forEach(rememberItem);
       let hintTimer = null;
       let favoriteIds = loadFavorites();
       let groupState = loadGroupState();
@@ -3802,6 +3962,10 @@
       let weekStart = startOfWeek(todayString());
       let activePlanSlot = null;
       let planModalOpen = false;
+
+      function localStorageMissing(key) {
+        try { return localStorage.getItem(key) === null; } catch (error) { return true; }
+      }
 
       function pad2(value) {
         return String(value).padStart(2, '0');
@@ -3865,7 +4029,9 @@
         if (isCountUnit(item.unit) && !Number.isInteger(Number(item.amount))) return false;
         if (typeof item.expiry !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.expiry)) return false;
         if (item.storage !== undefined && item.storage !== null && item.storage !== '' && !STORAGE_LEVELS.includes(item.storage)) return false;
-        return !Number.isNaN(parseDate(item.expiry).getTime());
+        const date = parseDate(item.expiry);
+        if (Number.isNaN(date.getTime()) || toDateString(date) !== item.expiry) return false;
+        return date.getFullYear() >= 2000 && date.getFullYear() <= 2100;
       }
 
       function normalizeItem(item) {
@@ -3876,32 +4042,99 @@
           unit: String(item.unit || '').trim().slice(0, 8),
           expiry: item.expiry,
           storage: STORAGE_LEVELS.includes(item.storage) ? item.storage : '',
-          createdAt: Number(item.createdAt) || 0
+          createdAt: Number(item.createdAt) || 0,
+          estimated: item.estimated === true,
+          ingredient: item.ingredient === '' || INGREDIENT_NAMES.includes(item.ingredient) ? item.ingredient : inferIngredient(item.name)
         };
       }
 
+      // 읽지 못한 품목은 버리지 않고 brokenItems에 모아 '확인 필요'로 보여 준다.
       function loadItems() {
+        brokenItems = [];
+        let raw = null;
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
+          raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return [];
           const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed)) return [];
-          return parsed.filter(isValidItem).map(normalizeItem);
+          if (!Array.isArray(parsed)) throw new Error('목록 형식이 아니에요.');
+          if (!localStorage.getItem(BEFORE_UPDATE_KEY)) {
+            try { localStorage.setItem(BEFORE_UPDATE_KEY, raw); } catch (error) { console.warn('업데이트 전 사본을 남기지 못했어요.', error); }
+          }
+          const valid = [];
+          parsed.forEach((entry) => {
+            if (isValidItem(entry)) valid.push(normalizeItem(entry));
+            else if (entry && typeof entry === 'object') brokenItems.push({ key: makeId(), raw: entry });
+          });
+          return valid;
         } catch (error) {
           console.warn('저장된 재고를 읽지 못했어요.', error);
+          if (raw) {
+            try { localStorage.setItem(DAMAGED_KEY, raw); } catch (copyError) { console.warn(copyError); }
+          }
           return [];
         }
       }
 
       function saveItems() {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(items.concat(brokenItems.map((entry) => entry.raw))));
           return true;
         } catch (error) {
           console.warn('저장하지 못했어요.', error);
           setHint('저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.', 'error', false);
           return false;
         }
+      }
+
+      function loadList(key) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+          return Array.isArray(parsed) ? parsed.filter((entry) => entry && typeof entry.name === 'string' && entry.name.trim()) : [];
+        } catch (error) {
+          console.warn('목록을 읽지 못했어요.', error);
+          return [];
+        }
+      }
+
+      function saveList(key, list) {
+        try {
+          localStorage.setItem(key, JSON.stringify(list));
+        } catch (error) {
+          console.warn('목록을 저장하지 못했어요.', error);
+        }
+      }
+
+      function sameName(a, b) {
+        const clean = (value) => canonicalName(value).replace(/\s+/g, '').toLowerCase();
+        return clean(a) === clean(b);
+      }
+
+      // 다 쓴 품목을 '다음에 살 것'으로 보낸다. 같은 이름이 남아 있으면 보내지 않는다.
+      function addUsedUp(previousItems) {
+        previousItems.forEach((item) => {
+          if (items.some((entry) => entry.id === item.id || sameName(entry.name, item.name))) return;
+          if (shopping.some((entry) => sameName(entry.name, item.name))) return;
+          shopping.push({ id: makeId(), itemId: item.id, name: item.name });
+        });
+        saveList(SHOPPING_KEY, shopping);
+      }
+
+      function dropShopping(test) {
+        const next = shopping.filter((entry) => !test(entry));
+        if (next.length === shopping.length) return;
+        shopping = next;
+        saveList(SHOPPING_KEY, shopping);
+      }
+
+      function rememberItem(item) {
+        const found = history.find((entry) => sameName(entry.name, item.name));
+        const next = {
+          name: item.name, amount: item.amount, unit: item.unit, storage: item.storage,
+          ingredient: item.ingredient, count: (found ? Number(found.count) || 0 : 0) + 1, lastAt: Date.now()
+        };
+        history = history.filter((entry) => entry !== found).concat(next)
+          .sort((a, b) => b.count - a.count || b.lastAt - a.lastAt).slice(0, 100);
+        saveList(HISTORY_KEY, history);
       }
 
       function loadFavorites() {
@@ -3998,7 +4231,7 @@
 
       function updateGroup(key, list) {
         const els = groupElements[key];
-        els.list.replaceChildren(...list.map(createItem));
+        els.list.replaceChildren(...list.map(key === 'buy' ? createShoppingItem : createItem));
         const collapsed = groupState[key];
 
         if (list.length === 0) {
@@ -4027,12 +4260,9 @@
 
         const cutoff = addDays(todayString(), 3);
         const eatItems = sorted.filter((item) => item.expiry <= cutoff);
-        const buyItems = sorted.filter((item) => {
-          return item.expiry > cutoff && isCountUnit(item.unit) && Number(item.amount) === 1;
-        });
-        const stockItems = sorted.filter((item) => item.expiry > cutoff && !buyItems.includes(item));
+        const stockItems = sorted.filter((item) => item.expiry > cutoff);
 
-        return { eat: eatItems, buy: buyItems, stock: stockItems };
+        return { eat: eatItems, buy: shopping, stock: stockItems };
       }
 
       const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -4066,6 +4296,70 @@
         return svg;
       }
 
+      function makeAction(label, action, id, ariaLabel) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'action';
+        button.dataset.action = action;
+        button.dataset.id = id;
+        button.setAttribute('aria-label', ariaLabel);
+        button.textContent = label;
+        return button;
+      }
+
+      function createSimpleItem(name, note, className, buttons) {
+        const article = document.createElement('article');
+        article.className = 'item ' + className;
+        const main = document.createElement('div');
+        main.className = 'item-main';
+        const title = document.createElement('h3');
+        title.className = 'item-name';
+        title.textContent = name;
+        const meta = document.createElement('p');
+        meta.className = 'item-meta';
+        meta.textContent = note;
+        main.append(title, meta);
+        const actions = document.createElement('div');
+        actions.className = 'item-actions';
+        actions.append(...buttons);
+        article.append(main, actions);
+        return article;
+      }
+
+      function createShoppingItem(entry) {
+        return createSimpleItem(entry.name, '다 썼어요. 또 살까요?', 'buy', [
+          makeAction('샀어요', 'bought', entry.id, entry.name + ' 샀어요, 재고에 추가하기'),
+          makeAction('안 살래요', 'skip-buy', entry.id, entry.name + ' 살 목록에서 빼기')
+        ]);
+      }
+
+      function createBrokenItem(entry) {
+        const raw = entry.raw;
+        const name = String(raw.name || '').trim() || '이름 없는 품목';
+        const note = '수량 ' + String(raw.amount ?? '없음') + String(raw.unit || '') + ' · 날짜 ' + String(raw.expiry || '없음');
+        const remove = makeAction('삭제', 'delete-broken', entry.key, name + ' 삭제');
+        remove.classList.add('danger');
+        return createSimpleItem(name, note, 'overdue', [makeAction('고치기', 'fix-broken', entry.key, name + ' 고치기'), remove]);
+      }
+
+      function renderBroken() {
+        document.getElementById('broken-group').hidden = brokenItems.length === 0;
+        document.getElementById('broken-count').textContent = String(brokenItems.length);
+        document.getElementById('broken-list').replaceChildren(...brokenItems.map(createBrokenItem));
+      }
+
+      function renderQuickAdd() {
+        const top = history.slice(0, 8);
+        document.getElementById('quick-add').hidden = top.length === 0 || editingId !== null;
+        document.getElementById('quick-list').replaceChildren(...top.map((entry) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = entry.name;
+          button.addEventListener('click', () => fillFromHistory(entry.name));
+          return button;
+        }));
+      }
+
       function createItem(item) {
         const days = daysUntil(item.expiry);
         const article = document.createElement('article');
@@ -4096,7 +4390,7 @@
           zone.textContent = item.storage;
           meta.append(zone, document.createTextNode(' · '));
         }
-        meta.append(document.createTextNode('소비기한 ' + formatDate(item.expiry)));
+        meta.append(document.createTextNode((item.estimated ? '예상 ' : '소비기한 ') + formatDate(item.expiry)));
 
         main.append(name, meta);
 
@@ -4110,16 +4404,13 @@
         badge.className = 'badge';
         if (days < 0) {
           badge.classList.add('overdue');
-          badge.textContent = '기한 지남 ' + (-days) + '일';
+          badge.textContent = (item.estimated ? '예상 지남 ' : '기한 지남 ') + (-days) + '일';
         } else if (days === 0) {
           badge.classList.add('soon');
           badge.textContent = '오늘';
         } else if (days <= 3) {
           badge.classList.add('soon');
           badge.textContent = 'D-' + days;
-        } else if (isCountUnit(item.unit) && Number(item.amount) === 1) {
-          badge.classList.add('buy');
-          badge.textContent = '양 1';
         } else {
           badge.classList.add('normal');
           badge.textContent = 'D-' + days;
@@ -4148,7 +4439,7 @@
         remove.setAttribute('aria-label', item.name + ' 삭제');
         remove.textContent = '삭제';
 
-        actions.append(minus, remove);
+        actions.append(minus, makeAction('수정', 'edit', item.id, item.name + ' 수정'), remove);
         article.append(top, actions);
         return article;
       }
@@ -4169,8 +4460,7 @@
 
         items.forEach((item) => {
           if (daysUntil(item.expiry) < 0) return;
-          const itemName = canonicalName(item.name);
-          if (!target || !(itemName.includes(target) || target.includes(itemName))) return;
+          if (!target || itemIngredient(item) !== target) return;
 
           if (normalizeName(item.unit) === normalizeName(ingredient.unit)) {
             sameUnit.push(item);
@@ -4193,7 +4483,7 @@
         return matches.sameUnit
           .concat(matches.otherUnit)
           .map((item) => {
-            const itemBase = toBase(item.amount, item.unit, item.name);
+            const itemBase = itemToBase(item);
             if (!itemBase || itemBase.dimension !== need.dimension) return null;
             return {
               item: item,
@@ -4729,7 +5019,7 @@
             const takenBase = deductions.get(item.id) || 0;
             if (takenBase <= 0) return item;
 
-            const itemBase = toBase(item.amount, item.unit, item.name);
+            const itemBase = itemToBase(item);
             if (!itemBase) return item;
 
             const remainingBase = itemBase.base - takenBase;
@@ -4756,6 +5046,7 @@
           .filter(Boolean);
 
         if (saveItems()) {
+          addUsedUp(previousItems);
           render();
           setHint('레시피 재료만큼 재고를 줄였어요.', 'success', true);
         } else {
@@ -4883,7 +5174,7 @@
       function getItemBaseMap() {
         const bases = new Map();
         items.forEach((item) => {
-          const base = toBase(item.amount, item.unit, item.name);
+          const base = itemToBase(item);
           if (base) bases.set(item.id, base);
         });
         return bases;
@@ -5030,7 +5321,13 @@
         updateGroup('buy', groups.buy);
         updateGroup('stock', groups.stock);
 
-        summaryEl.textContent = '전체 ' + items.length + '개 · 먼저 먹을 것 ' + groups.eat.length + '개';
+        if (editingId && !items.some((item) => item.id === editingId) && !brokenItems.some((entry) => entry.key === editingId)) resetForm();
+        renderBroken();
+        renderQuickAdd();
+
+        summaryEl.textContent = '전체 ' + items.length + '개 · ' + (brokenItems.length
+          ? '확인 필요 ' + brokenItems.length + '개'
+          : '먼저 먹을 것 ' + groups.eat.length + '개');
 
         selectedRecipeId = null;
         recipeConfirm.hidden = true;
@@ -5272,7 +5569,7 @@
         items = items.map((item) => {
           const taken = deductions.get(item.id) || 0;
           if (taken <= PLAN_EPSILON) return item;
-          const itemBase = toBase(item.amount, item.unit, item.name);
+          const itemBase = itemToBase(item);
           if (!itemBase) return item;
           const remainingBase = itemBase.base - taken;
           if (remainingBase <= PLAN_EPSILON) return null;
@@ -5308,7 +5605,7 @@
           if (skipIds.has(item.id)) return item;
           const add = deductions.get(item.id) || 0;
           if (add <= PLAN_EPSILON) return item;
-          const itemBase = toBase(item.amount, item.unit, item.name);
+          const itemBase = itemToBase(item);
           if (!itemBase) return item;
           const restoredBase = itemBase.base + add;
 
@@ -5447,9 +5744,12 @@
         nextSlot.removedItems = removedItems;
 
         writePlanSlot(date, meal, nextSlot);
+        addUsedUp(previousItems);
         if (!saveMealPlan()) {
           items = previousItems;
           mealPlan = previousPlan;
+          saveItems();
+          dropShopping((entry) => items.some((item) => item.id === entry.itemId));
           render();
           setPlanHint('식단을 저장하지 못했어요.', 'error', false);
           return;
@@ -5486,6 +5786,7 @@
           return;
         }
 
+        dropShopping((entry) => items.some((item) => item.id === entry.itemId));
         writePlanSlot(date, meal, { status: 'planned', recipeId: slot.recipeId });
         if (!saveMealPlan()) {
           mealPlan = loadMealPlan();
@@ -5537,6 +5838,141 @@
         field.focus();
       }
 
+      const ingredientSelect = document.getElementById('ingredient');
+      const ingredientText = document.getElementById('ingredient-text');
+      const ingredientChange = document.getElementById('ingredient-change');
+      const expiryNote = document.getElementById('expiry-note');
+      const formTitle = document.getElementById('add-title');
+      const formSubmit = document.getElementById('form-submit');
+      const formCancel = document.getElementById('form-cancel');
+      [['auto', '이름으로 자동 판단'], ['', '재료로 쓰지 않음']].concat(INGREDIENT_NAMES.map((name) => [name, name]))
+        .forEach(([value, label]) => ingredientSelect.add(new Option(label, value)));
+
+      function chosenIngredient() {
+        return ingredientSelect.value === 'auto' ? inferIngredient(nameInput.value) : ingredientSelect.value;
+      }
+
+      function updateIngredientText() {
+        ingredientText.textContent = '레시피 재료: ' + (chosenIngredient() || '없음');
+      }
+
+      function setIngredient(name, value) {
+        const known = value === '' || INGREDIENT_NAMES.includes(value);
+        ingredientSelect.value = !known || value === inferIngredient(name) ? 'auto' : value;
+        updateIngredientText();
+      }
+
+      function setExpiry(value, estimated) {
+        expiryInput.value = value;
+        expiryEstimated = Boolean(value && estimated);
+        expiryNote.hidden = !expiryEstimated;
+        expiryNote.textContent = expiryEstimated
+          ? '예상 날짜예요. 포장지에 날짜가 있으면 그 날짜로 바꾸고, 먹기 전에 상태를 확인해 주세요.'
+          : '';
+      }
+
+      // 신선식품이면 예상 날짜를 채운다. 직접 넣은 날짜는 절대 바꾸지 않는다.
+      function suggestExpiry() {
+        if (expiryInput.value && !expiryEstimated) return;
+        const shelf = findShelfLife(nameInput.value);
+        if (!storageTouched) storageInput.value = shelf ? Object.keys(shelf.days)[0] : '냉장';
+        const days = shelf && shelf.days[storageInput.value];
+        setExpiry(days ? addDays(todayString(), days) : '', true);
+      }
+
+      function resetForm() {
+        editingId = null;
+        form.reset();
+        amountInput.value = '1';
+        unitInput.value = '개';
+        storageInput.value = '냉장';
+        storageTouched = false;
+        ingredientSelect.value = 'auto';
+        ingredientSelect.hidden = true;
+        ingredientChange.setAttribute('aria-expanded', 'false');
+        setExpiry('', false);
+        updateIngredientText();
+        formTitle.textContent = '품목 추가';
+        formSubmit.textContent = '품목 추가';
+        formCancel.hidden = true;
+        clearFormFeedback();
+      }
+
+      function fillBasics(entry) {
+        nameInput.value = String(entry.name || '').slice(0, 40);
+        const amount = Number(entry.amount);
+        amountInput.value = Number.isFinite(amount) && amount > 0 ? String(amount) : '';
+        unitInput.value = entry.unit;
+        if (!unitInput.value) unitInput.value = '개';
+        storageInput.value = STORAGE_LEVELS.includes(entry.storage) ? entry.storage : '냉장';
+        storageTouched = true;
+        setIngredient(nameInput.value, entry.ingredient);
+      }
+
+      function fillFromHistory(name) {
+        const entry = history.find((item) => sameName(item.name, name)) || { name, amount: 1, unit: '개' };
+        resetForm();
+        fillBasics(entry);
+        suggestExpiry();
+        renderQuickAdd();
+        setHint(expiryInput.value
+          ? '확인하고 "품목 추가"를 눌러 주세요.'
+          : entry.name + '의 소비기한만 넣으면 돼요.', '', false);
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        (expiryInput.value ? formSubmit : expiryInput).focus({ preventScroll: true });
+      }
+
+      function startEdit(id, entry) {
+        resetForm();
+        editingId = id;
+        fillBasics(entry);
+        const usable = /^\d{4}-\d{2}-\d{2}$/.test(String(entry.expiry || '')) && Number(String(entry.expiry).slice(0, 4)) >= 2000;
+        setExpiry(usable ? entry.expiry : '', entry.estimated === true);
+        formTitle.textContent = '품목 수정';
+        formSubmit.textContent = '수정 저장';
+        formCancel.hidden = false;
+        renderQuickAdd();
+        document.getElementById('add-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        nameInput.focus({ preventScroll: true });
+      }
+
+      function setExpiryLimits() {
+        const year = new Date().getFullYear();
+        expiryInput.min = (year - 5) + '-01-01';
+        expiryInput.max = (year + 20) + '-12-31';
+      }
+      setExpiryLimits();
+
+      nameInput.addEventListener('input', () => {
+        updateIngredientText();
+        if (!editingId) suggestExpiry();
+      });
+      storageInput.addEventListener('change', () => {
+        storageTouched = true;
+        if (expiryEstimated || !expiryInput.value) suggestExpiry();
+      });
+      expiryInput.addEventListener('input', () => {
+        expiryEstimated = false;
+        expiryNote.hidden = true;
+      });
+      ingredientSelect.addEventListener('change', updateIngredientText);
+      ingredientChange.addEventListener('click', () => {
+        ingredientSelect.hidden = !ingredientSelect.hidden;
+        ingredientChange.setAttribute('aria-expanded', String(!ingredientSelect.hidden));
+        if (!ingredientSelect.hidden) ingredientSelect.focus();
+      });
+      document.querySelectorAll('.quick-days [data-days]').forEach((button) => {
+        button.addEventListener('click', () => {
+          setExpiry(addDays(todayString(), Number(button.dataset.days)), true);
+          clearFormFeedback();
+        });
+      });
+      formCancel.addEventListener('click', () => {
+        resetForm();
+        renderQuickAdd();
+        setHint('수정을 취소했어요.', '', true);
+      });
+
       function setPhotoStatus(message, state) {
         if (!message) {
           photoStatus.hidden = true;
@@ -5576,6 +6012,12 @@
             ocrSelected = index;
             renderOcrCandidates();
             ocrDate.textContent = formatDate(date.value) + ' (' + date.value + ')';
+            const selectedDate = ocrCandidates[ocrSelected];
+            ocrMessage.textContent = selectedDate && selectedDate.uncertain
+              ? '정확하지 않을 수 있어요. 포장지의 날짜와 꼭 비교해 주세요.'
+              : ocrCandidates.some((d) => d.ambiguous)
+                ? '형식이 확실하지 않을 수 있어요. 이 날짜가 맞습니까?'
+                : '이 날짜가 맞습니까?';
           });
           ocrCandidateList.append(button);
         });
@@ -5653,15 +6095,15 @@
       function commitOcrDate() {
         const selected = ocrCandidates[ocrSelected];
         if (!selected) return;
-        expiryInput.value = selected.value;
+        setExpiry(selected.value, false);
         closeOcrModal();
-        setHint('소비기한을 ' + selected.value + '로 채웠어요. 확인 후 "품목 추가"를 눌러 주세요.', 'success', true);
+        setHint('소비기한을 ' + selected.value + '로 채웠어요. 확인 후 "' + formSubmit.textContent + '"를 눌러 주세요.', 'success', true);
         expiryInput.focus();
       }
 
       function editOcrDate() {
         const selected = ocrCandidates[ocrSelected];
-        if (selected) expiryInput.value = selected.value;
+        if (selected) setExpiry(selected.value, false);
         closeOcrModal();
         setHint(selected ? '소비기한을 직접 수정해 주세요.' : '소비기한을 직접 입력해 주세요.', 'hint', false);
         expiryInput.focus();
@@ -5767,16 +6209,21 @@
             height: boxRect.height * scaleY
           };
           const cropped = await window.FridgeOcr.cropToFile(cropFile, sourceRect);
-          const result = await window.FridgeOcr.recognize(cropped);
+
+          let result = window.FridgePaddleOcr
+            ? await window.FridgePaddleOcr.recognize(cropped)
+            : { ok: false, reason: 'paddle-unavailable' };
+          if (result.reason === 'paddle-unavailable') {
+            result = await window.FridgeOcr.recognize(cropped);
+          }
           closeCropScreen();
+
           if (result.ok) {
             ocrCandidates = result.dates;
             const chosenValue = result.chosen && result.chosen.value;
             const chosenIndex = ocrCandidates.findIndex((date) => date.value === chosenValue);
             ocrSelected = chosenIndex >= 0 ? chosenIndex : ocrCandidates.length - 1;
-            if (ocrCandidates[ocrSelected]) {
-              ocrCandidates[ocrSelected].uncertain = result.uncertain === true;
-            }
+            ocrCandidates.forEach((date) => { date.uncertain = result.uncertain === true; });
           } else {
             ocrCandidates = [];
             ocrSelected = 0;
@@ -5851,6 +6298,9 @@
         const expiry = expiryInput.value;
         const storage = STORAGE_LEVELS.includes(storageInput.value) ? storageInput.value : '냉장';
 
+        const editing = editingId ? items.find((item) => item.id === editingId) || null : null;
+        const broken = editingId ? brokenItems.find((entry) => entry.key === editingId) || null : null;
+
         if (!name) {
           showFormError('품목 이름을 입력해 주세요.', nameInput);
           return;
@@ -5871,7 +6321,7 @@
             showFormError('개·모 단위는 1 이상의 정수로 입력해 주세요.', amountInput);
             return;
           }
-        } else {
+        } else if (!editing || Number(editing.amount) !== amount || editing.unit !== unit) {
           const rounded = Math.round(amount * 10) / 10;
           if (amount < 0.1 || Math.abs(amount - rounded) > 1e-9) {
             showFormError('수량은 0.1 이상, 소수점 한 자리까지 입력해 주세요.', amountInput);
@@ -5879,36 +6329,49 @@
           }
         }
 
-        if (!expiry || !expiryInput.validity.valid) {
-          showFormError('소비기한을 선택해 주세요.', expiryInput);
+        setExpiryLimits();
+        if (!expiry || expiryInput.validity.badInput) {
+          showFormError('소비기한을 넣어 주세요. 적힌 날짜가 없으면 아래 예상 기간을 골라도 돼요.', expiryInput);
+          return;
+        }
+        const expiryUnchanged = editing && editing.expiry === expiry;
+        if (!expiryUnchanged && (expiry < expiryInput.min || expiry > expiryInput.max || expiry.length !== 10)) {
+          showFormError('연도를 확인해 주세요. ' + expiryInput.min.slice(0, 4) + '년부터 ' + expiryInput.max.slice(0, 4) + '년까지 넣을 수 있어요.', expiryInput);
           return;
         }
 
         const item = {
-          id: makeId(),
+          id: editing ? editing.id : makeId(),
           name: name.slice(0, 40),
           amount: amount,
           unit: unit.slice(0, 8),
           expiry: expiry,
           storage: storage,
-          createdAt: Date.now()
+          createdAt: editing ? editing.createdAt : Date.now(),
+          estimated: expiryEstimated,
+          ingredient: chosenIngredient()
         };
 
-        items.push(item);
+        const previousItems = items;
+        const previousBroken = brokenItems;
+        items = editing ? items.map((entry) => (entry.id === editing.id ? item : entry)) : items.concat(item);
+        if (broken) brokenItems = brokenItems.filter((entry) => entry !== broken);
 
         if (!saveItems()) {
-          items.pop();
+          items = previousItems;
+          brokenItems = previousBroken;
           return;
         }
 
-        form.reset();
-        amountInput.value = '1';
-        unitInput.value = '개';
-        storageInput.value = '냉장';
-        clearFormFeedback();
-        nameInput.focus();
+        if (!editing) {
+          rememberItem(item);
+          dropShopping((entry) => sameName(entry.name, item.name));
+        }
+        const changed = Boolean(editing || broken);
+        resetForm();
+        nameInput.focus({ preventScroll: changed });
         render();
-        setHint(item.name + ' 품목을 추가했어요.', 'success', true);
+        setHint(item.name + (changed ? ' 품목을 고쳤어요.' : ' 품목을 추가했어요.'), 'success', true);
       });
 
       [nameInput, amountInput, expiryInput, unitInput].forEach((field) => {
@@ -5976,8 +6439,41 @@
         if (!button) return;
 
         const id = button.dataset.id;
+        const action = button.dataset.action;
+
+        if (action === 'bought' || action === 'skip-buy') {
+          const entry = shopping.find((row) => row.id === id);
+          if (!entry) return;
+          if (action === 'bought') {
+            fillFromHistory(entry.name);
+          } else {
+            dropShopping((row) => row.id === id);
+            render();
+          }
+          return;
+        }
+
+        if (action === 'fix-broken' || action === 'delete-broken') {
+          const entry = brokenItems.find((row) => row.key === id);
+          if (!entry) return;
+          if (action === 'fix-broken') {
+            startEdit(entry.key, entry.raw);
+          } else if (window.confirm((entry.raw.name || '이름 없는 품목') + ' 품목을 삭제할까요?')) {
+            const previousBroken = brokenItems;
+            brokenItems = brokenItems.filter((row) => row !== entry);
+            if (!saveItems()) brokenItems = previousBroken;
+            render();
+          }
+          return;
+        }
+
         const item = items.find((entry) => entry.id === id);
         if (!item) return;
+
+        if (action === 'edit') {
+          startEdit(item.id, item);
+          return;
+        }
 
         if (button.dataset.action === 'decrement') {
           const previousItems = items;
@@ -5992,7 +6488,7 @@
               item.amount = roundAmount(Number(item.amount) - 1, item.unit);
             }
           } else if (isVolumeUnit(item.unit)) {
-            const current = toBase(item.amount, item.unit, item.name);
+            const current = itemToBase(item);
             if (!current) {
               const nextAmount = roundAmount(Number(item.amount) * 0.9, item.unit);
               if (nextAmount <= 0) {
@@ -6021,9 +6517,10 @@
           }
 
           if (saveItems()) {
+            if (removed) addUsedUp(previousItems);
             render();
             const message = removed
-              ? item.name + ' 수량을 다 써서 품목을 지웠어요.'
+              ? item.name + ' 품목을 다 썼어요. ‘다음에 살 것’에서 확인해 주세요.'
               : (isCountUnit(item.unit)
                 ? item.name + ' 수량을 1 줄였어요.'
                 : isVolumeUnit(item.unit)
@@ -6053,7 +6550,7 @@
       });
 
       clearButton.addEventListener('click', () => {
-        if (items.length === 0) {
+        if (items.length === 0 && brokenItems.length === 0) {
           setHint('비울 품목이 없어요.', 'error', false);
           return;
         }
@@ -6061,12 +6558,15 @@
         if (!window.confirm('모든 품목을 비울까요? 이 작업은 되돌릴 수 없어요.')) return;
 
         const previousItems = items;
+        const previousBroken = brokenItems;
         items = [];
+        brokenItems = [];
         if (saveItems()) {
           render();
           setHint('모든 품목을 비웠어요.', 'success', true);
         } else {
           items = previousItems;
+          brokenItems = previousBroken;
           render();
         }
       });

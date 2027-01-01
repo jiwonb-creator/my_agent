@@ -143,7 +143,31 @@
     return best;
   }
 
-  function extractDates(text, confidence, counts) {
+  const MONTHS = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+
+  function normalizeText(text) {
+    return String(text)
+      .replace(/\d{1,2}\s*:\s*\d{1,2}/g, ' | ')
+      .replace(/(?<!\d)(\d{1,2})\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|[D0O]EC)[A-Z]*?\s*([2Z]0[2Z]\d|20\d{2})(?!\d)/gi,
+        (all, d, m, y) => y.replace(/z/gi, '2') + '.' + pad2(MONTHS[m.toUpperCase().replace(/^[0O]EC/, 'DEC')]) + '.' + pad2(d))
+      .replace(/[A-Za-z]\d(?=\s)/g, ' | ')
+      .replace(/(?<!\d)(\d{2})(0[1-9]|1[0-2])[. ](\d{2})(?!\d)/g, '$1.$2.$3');
+  }
+
+  function guessYear(text) {
+    const match = /(?<![\d.])(0[1-9]|1[0-2])[.\/](\d{2})(?![\d.])/.exec(text);
+    if (!match) return null;
+    const today = new Date();
+    const limit = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30);
+    const month = Number(match[1]);
+    const day = Number(match[2]);
+    let year = today.getFullYear();
+    if (new Date(year, month - 1, day) < limit) year += 1;
+    return isoOrNull(year, month, day);
+  }
+
+  function extractDates(rawText, confidence, counts, options) {
+    const text = normalizeText(rawText);
     const spans = collectSpans(text);
     const dates = new Map();
     const counter = counts || new Map();
@@ -169,6 +193,13 @@
 
     const list = [...dates.values()].sort((a, b) => a.value.localeCompare(b.value));
 
+    if (list.length === 0 && options && options.allowMissingYear) {
+      const value = guessYear(text);
+      if (value) {
+        const date = { value, confidence, index: 0, ambiguous: false, yearGuessed: true };
+        return { ok: true, text, confidence, dates: [date], chosen: date, uncertain: true, ambiguous: false };
+      }
+    }
     if (list.length === 0) return { ok: false, reason: 'no-date', text, confidence, dates: [] };
     if (list.length > MAX_CANDIDATES) return { ok: false, reason: 'too-many', text, confidence, dates: list.slice(0, MAX_CANDIDATES) };
 
